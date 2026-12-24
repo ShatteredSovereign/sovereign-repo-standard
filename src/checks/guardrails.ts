@@ -23,7 +23,7 @@ import {
 } from "sovereign-repo-guardrails";
 import type { AuditRunner, DeadExport, SecretFinding } from "sovereign-repo-guardrails";
 import { readRepoFileBounded } from "../fsSafe.js";
-import type { CheckCategory, CheckResult, CheckStatus } from "../types.js";
+import type { CheckCategory, CheckResult, CheckStatus, GuardrailsSecretsAccounting } from "../types.js";
 
 /** Guardrails baseline file name, as used by `sovereign-repo-guardrails ratchet`. */
 export const GUARDRAILS_BASELINE_FILE = ".guardrails-baseline.json";
@@ -71,28 +71,74 @@ function listLimited(items: readonly string[]): string {
   return items.length > MAX_LISTED ? `${shown}, and ${String(items.length - MAX_LISTED)} more` : shown;
 }
 
-function secretsCheck(rootDir: string, staged: boolean): CheckResult {
+function formatSkipBreakdown(skippedByReason: Readonly<Record<string, number>>): string {
+  const parts = Object.entries(skippedByReason)
+    .filter(([, count]) => count > 0)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([reason, count]) => `${String(count)} ${reason}`);
+  return parts.length > 0 ? ` (${parts.join(", ")})` : "";
+}
+
+function secretsCheckWithAccounting(
+  rootDir: string,
+  staged: boolean,
+): { readonly check: CheckResult; readonly accounting?: GuardrailsSecretsAccounting } {
   let findings: readonly SecretFinding[];
-  let scanned: number;
+  let accounting: GuardrailsSecretsAccounting;
   try {
     const scan = scanSecrets(rootDir, staged ? { staged: true } : {});
     findings = scan.findings;
-    scanned = scan.filesScanned;
+    accounting = {
+      total: scan.filesScanned + scan.filesSkipped,
+      checked: scan.filesScanned,
+      skipped: scan.filesSkipped,
+      skippedByReason: scan.skippedByReason,
+    };
   } catch (err: unknown) {
-    return result(SECRETS, "fail", `sovereign-repo-guardrails secret scan could not run: ${errorMessage(err)}`, {
-      remediation: "Run the audit inside a git work tree, or drop --staged to scan tracked files.",
-    });
+    return {
+      check: result(SECRETS, "fail", `sovereign-repo-guardrails secret scan could not run: ${errorMessage(err)}`, {
+        remediation: "Run the audit inside a git work tree, or drop --staged to scan tracked files.",
+      }),
+    };
   }
   const scope = staged ? "staged" : "tracked or listed";
-  if (findings.length === 0) {
-    return result(SECRETS, "pass", `sovereign-repo-guardrails found no credential-shaped text in ${String(scanned)} ${scope} file(s).`);
+  const skipNote = accounting.skipped > 0
+    ? ` (${String(accounting.skipped)} skipped${formatSkipBreakdown(accounting.skippedByReason)})`
+    : "";
+  if (findings.length > 0) {
+    const listed = listLimited(findings.map((f) => `${f.file}:${String(f.line)} (${f.kind})`));
+    return {
+      accounting,
+      check: result(SECRETS, "fail", `sovereign-repo-guardrails found ${String(findings.length)} credential-shaped line(s) across ${String(accounting.checked)} of ${String(accounting.total)} ${scope} file(s)${skipNote}: ${listed}.`, {
+        ...(findings[0] !== undefined ? { path: findings[0].file } : {}),
+        remediation:
+          "Remove and rotate the credential, or waive a false positive with a guardrails:allow marker or a reasoned 'secret-scan: allow <reason>' comment.",
+      }),
+    };
   }
-  const listed = listLimited(findings.map((f) => `${f.file}:${String(f.line)} (${f.kind})`));
-  return result(SECRETS, "fail", `sovereign-repo-guardrails found ${String(findings.length)} credential-shaped line(s): ${listed}.`, {
-    ...(findings[0] !== undefined ? { path: findings[0].file } : {}),
-    remediation:
-      "Remove and rotate the credential, or waive a false positive with a guardrails:allow marker or a reasoned 'secret-scan: allow <reason>' comment.",
-  });
+  const unreadable = accounting.skippedByReason["unreadable"] ?? 0;
+  const oversized = accounting.skippedByReason["oversized"] ?? 0;
+  if (unreadable > 0 || oversized > 0) {
+    return {
+      accounting,
+      check: result(
+        SECRETS,
+        "fail",
+        `sovereign-repo-guardrails secret scan was incomplete: checked ${String(accounting.checked)} of ${String(accounting.total)} ${scope} file(s)${skipNote}.`,
+        {
+          remediation: "Fix unreadable permissions or split/exclude oversized text files so every candidate file can be scanned for secrets.",
+        },
+      ),
+    };
+  }
+  return {
+    accounting,
+    check: result(
+      SECRETS,
+      "pass",
+      `sovereign-repo-guardrails found no credential-shaped text in ${String(accounting.checked)} of ${String(accounting.total)} ${scope} file(s)${skipNote}.`,
+    ),
+  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -217,19 +263,40 @@ function ratchetCheck(rootDir: string): CheckResult {
   }
 }
 
+/** Output of running composed guardrails checks along with secret-scan file accounting. */
+export interface GuardrailsAuditOutput {
+  readonly checks: CheckResult[];
+  readonly secretsAccounting?: GuardrailsSecretsAccounting;
+}
+
+/** Run the composed sovereign-repo-guardrails checks and return file accounting. */
+export function runGuardrailsAudit(
+  rootDir: string,
+  maxFileBytes: number,
+  options: GuardrailsCheckOptions = {},
+): GuardrailsAuditOutput {
+  if (options.disabled === true) {
+    return {
+      checks: ALL_SPECS.map((spec) => result(spec, "skip", "Guardrails checks disabled with --no-guardrails.")),
+    };
+  }
+  const secretsOut = secretsCheckWithAccounting(rootDir, options.staged === true);
+  return {
+    checks: [
+      secretsOut.check,
+      deadExportsCheck(rootDir, maxFileBytes),
+      npmAuditCheck(rootDir, options.auditRunner),
+      ratchetCheck(rootDir),
+    ],
+    ...(secretsOut.accounting !== undefined ? { secretsAccounting: secretsOut.accounting } : {}),
+  };
+}
+
 /** Run the composed sovereign-repo-guardrails checks for one repository. */
 export function runGuardrailsChecks(
   rootDir: string,
   maxFileBytes: number,
   options: GuardrailsCheckOptions = {},
 ): CheckResult[] {
-  if (options.disabled === true) {
-    return ALL_SPECS.map((spec) => result(spec, "skip", "Guardrails checks disabled with --no-guardrails."));
-  }
-  return [
-    secretsCheck(rootDir, options.staged === true),
-    deadExportsCheck(rootDir, maxFileBytes),
-    npmAuditCheck(rootDir, options.auditRunner),
-    ratchetCheck(rootDir),
-  ];
+  return runGuardrailsAudit(rootDir, maxFileBytes, options).checks;
 }

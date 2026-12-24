@@ -4,6 +4,7 @@
  * @packageDocumentation
  */
 
+import { formatScanAccountingLine } from "./scanAccounting.js";
 import type { AuditReport, CheckStatus } from "./types.js";
 
 const STATUS_BADGE: Record<CheckStatus, string> = {
@@ -61,6 +62,9 @@ export function formatPrGateMarkdown(report: AuditReport): string {
     `- **Counts:** ${String(report.summary.passed)} passed, ${String(report.summary.failed)} failed, ${String(report.summary.warnings)} warnings, ${String(report.summary.skipped)} skipped`,
   );
 
+  if (report.scanAccounting !== undefined) {
+    lines.push(`- **Files:** ${formatScanAccountingLine(report.scanAccounting)}`);
+  }
   appendMetricsSection(lines, report);
   appendRatchetSection(lines, report);
   appendChecksTable(lines, report);

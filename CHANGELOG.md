@@ -2,6 +2,17 @@
 
 All notable changes to `sovereign-repo-standard` are documented here.
 
+## [0.6.1] - 2026-12-24
+
+- Added authoritative file-count reconciliation and the fail-closed `verification.scan-completeness` check (`src/scanAccounting.ts`). Inside a git work tree, `auditRepo` and `pr-gate` reconcile the walked file list against `git ls-files -z` (excluding ignored build/dependency directories, symlinks, and files deleted in the working tree) and fail closed if `git ls-files` fails (for example `ENOBUFS` or timeout) or any tracked file is missing from the walk.
+- Hardened `listRepoFilesSafe` (`src/fsSafe.ts`) to record `skippedDepth` and `unreadableDirs` and mark `truncated: true` when `maxDepth` is exceeded instead of silently dropping subtrees.
+- Updated `runArchitectureChecks`, `scanRepoSecurity`, and composed `guardrails.secrets` to track candidate vs checked vs unreadable/truncated/skipped counts explicitly:
+  - `verification.scan-completeness` fails closed on walk truncation, unreadable directories, missing tracked files, unreadable or `maxFileBytes`-truncated source/security files, or unreadable/oversized files skipped by `guardrails.secrets`.
+  - `guardrails.secrets` now prints `checked of total` with explicit skip reasons (for example `1 skipped (1 binary)`) and fails closed when `unreadable > 0` or `oversized > 0`.
+  - Text (`formatReport`), Markdown (`formatPrGateMarkdown`), and JSON (`AuditReport.scanAccounting`) outputs now include the full file-accounting summary line.
+- Documented `src/scanAccounting.ts` in `sovereign-standard.json` `security.allowChildProcess` for `git rev-parse` / `git ls-files`.
+- Bumped version and fallback `TOOL_VERSION` to `0.6.1`.
+
 ## [0.6.0] - 2026-12-24
 
 - Added an offline build-age hint: `TOOL_RELEASE_DATE` (`2026-12-24`) is baked into the build, and once a build is more than 90 days old, interactive terminals get one neutral stderr line suggesting `sovereign-repo-standard check-update`. It makes zero network calls, starts no background watcher, and writes no state files. It is suppressed when stderr is not a TTY, in CI, with `--json`, `--format=json`, or `--quiet`, and when `NO_UPDATE_NOTIFIER` is set. Malformed release dates fall back to silence. The pure helpers `buildAgeHintLine`, `buildAgeDays`, and `parseIsoDateUtc` accept injected dates, TTY state, argv, and env.

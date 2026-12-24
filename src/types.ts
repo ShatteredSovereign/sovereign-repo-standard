@@ -179,9 +179,55 @@ export interface SecurityScanOptions {
 export interface RepoSecurityScanResult {
   readonly safe: boolean;
   readonly filesScanned: number;
+  readonly filesCandidate: number;
+  readonly skippedIgnored: number;
+  readonly unreadableFiles: readonly string[];
+  readonly truncatedFiles: readonly string[];
   readonly invisibleUnicodeFindings: readonly SecurityFinding[];
   readonly promptInjectionFindings: readonly SecurityFinding[];
   readonly sabotageFindings: readonly SecurityFinding[];
+}
+
+/** Per-stage file accounting (candidates vs checked vs unreadable/truncated). */
+export interface StageScanAccounting {
+  readonly candidates: number;
+  readonly checked: number;
+  readonly unreadable: readonly string[];
+  readonly truncated: readonly string[];
+}
+
+/** File accounting from the composed sovereign-repo-guardrails secret scan. */
+export interface GuardrailsSecretsAccounting {
+  readonly total: number;
+  readonly checked: number;
+  readonly skipped: number;
+  readonly skippedByReason: Readonly<Record<string, number>>;
+}
+
+/** Authoritative file-count reconciliation and scan-completeness accounting. */
+export interface ScanAccounting {
+  readonly authority: "git" | "filesystem";
+  readonly authoritativeTotal: number;
+  readonly walkedFiles: number;
+  readonly missingFromWalk: readonly string[];
+  readonly walkTruncated: boolean;
+  readonly skippedDepth: number;
+  readonly skippedSymlinks: number;
+  readonly unreadableDirs: readonly string[];
+  readonly gitError?: string;
+  readonly architecture: StageScanAccounting;
+  readonly security: StageScanAccounting & { readonly skippedIgnored: number };
+  readonly guardrailsSecrets?: GuardrailsSecretsAccounting;
+  readonly complete: boolean;
+}
+
+/** Command runner signature for authoritative git tracked-file listing. */
+export interface GitFilesRunner {
+  (rootDir: string): {
+    readonly isGitRepo: boolean;
+    readonly files: readonly string[];
+    readonly error?: string;
+  };
 }
 
 /** Persisted .sovereign-ratchet.json baseline. */
@@ -236,6 +282,7 @@ export interface AuditReport {
   readonly checks: readonly CheckResult[];
   readonly metrics?: ArchitectureSummary;
   readonly ratchet?: RatchetEvaluation;
+  readonly scanAccounting?: ScanAccounting;
 }
 
 /** Command runner signature for optional GitHub metadata queries. */
@@ -258,6 +305,7 @@ export interface AuditOptions {
   readonly maxScanFiles?: number;
   readonly toolVersion?: string;
   readonly ghRunner?: GhCommandRunner;
+  readonly gitFilesRunner?: GitFilesRunner;
   readonly thresholds?: Partial<ArchitectureThresholds>;
   readonly design?: Partial<DesignConfig>;
   readonly security?: Partial<SecurityConfig>;

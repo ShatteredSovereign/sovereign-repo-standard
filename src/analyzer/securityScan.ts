@@ -116,11 +116,19 @@ export function scanRepoSecurity(
     sabotageFindings: [],
   };
   let filesScanned = 0;
+  const unreadableFiles: string[] = [];
+  const truncatedFiles: string[] = [];
 
-  const candidates = files.filter((f) => !ignored.has(f) && TEXT_SCAN_EXT_RE.test(f));
+  const textFiles = files.filter((f) => TEXT_SCAN_EXT_RE.test(f));
+  const candidates = textFiles.filter((f) => !ignored.has(f));
+  const skippedIgnored = textFiles.length - candidates.length;
   for (const file of candidates) {
     const readRes = readRepoFileBounded(rootDir, file, maxFileBytes);
-    if (readRes.content === null) continue;
+    if (readRes.content === null) {
+      unreadableFiles.push(file);
+      continue;
+    }
+    if (readRes.truncated) truncatedFiles.push(file);
     filesScanned += 1;
     collectFileSecurityFindings(file, readRes.content, cfg, buckets);
   }
@@ -129,10 +137,14 @@ export function scanRepoSecurity(
     buckets.invisibleUnicodeFindings.length +
     buckets.promptInjectionFindings.length +
     buckets.sabotageFindings.length;
-  const safe = totalFindings === 0;
+  const safe = totalFindings === 0 && unreadableFiles.length === 0 && truncatedFiles.length === 0;
   return {
     safe,
     filesScanned,
+    filesCandidate: candidates.length,
+    skippedIgnored,
+    unreadableFiles,
+    truncatedFiles,
     invisibleUnicodeFindings: buckets.invisibleUnicodeFindings,
     promptInjectionFindings: buckets.promptInjectionFindings,
     sabotageFindings: buckets.sabotageFindings,

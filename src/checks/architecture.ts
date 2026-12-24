@@ -15,6 +15,7 @@ import type {
   CheckResult,
   FileMetricSummary,
   FunctionMetric,
+  StageScanAccounting,
   ThresholdPair,
 } from "../types.js";
 import { buildArchitectureSummary, emptyArchitectureSummary } from "./architectureSummary.js";
@@ -26,6 +27,7 @@ export interface ArchitectureCheckOutput {
   readonly files: readonly FileMetricSummary[];
   readonly analyzed: readonly AnalyzedFile[];
   readonly summary: ArchitectureSummary;
+  readonly accounting: StageScanAccounting;
 }
 
 const SRC_CODE_RE = /^src\/.*\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
@@ -40,32 +42,59 @@ export function runArchitectureChecks(
 ): ArchitectureCheckOutput {
   const srcFiles = ctx.files.filter((f) => SRC_CODE_RE.test(f) && !DTS_RE.test(f) && !TEST_FILE_RE.test(f)).sort();
   if (srcFiles.length === 0) {
-    return { checks: buildSkippedChecks(), files: [], analyzed: [], summary: emptyArchitectureSummary() };
+    return {
+      checks: buildSkippedChecks(),
+      files: [],
+      analyzed: [],
+      summary: emptyArchitectureSummary(),
+      accounting: { candidates: 0, checked: 0, unreadable: [], truncated: [] },
+    };
   }
 
-  const rawImports = new Map<string, readonly string[]>();
-  const analyzedFiles: AnalyzedFile[] = [];
-  const analyzed: FileMetricSummary[] = [];
-  for (const file of srcFiles) {
-    const readRes = readRepoFileBounded(ctx.rootDir, file, ctx.maxFileBytes);
-    if (!readRes.exists || readRes.content === null) continue;
-    const out = analyzeTsFile(file, readRes.content);
-    rawImports.set(file, extractRelativeImports(out.tokens));
-    analyzedFiles.push(out);
-    analyzed.push(out.summary);
-  }
-
+  const parsed = analyzeSourceFiles(ctx, srcFiles);
   const graph = analyzeImportGraph(
-    analyzed.map((a) => a.file),
-    rawImports,
+    parsed.analyzed.map((a) => a.file),
+    parsed.rawImports,
   );
-  const files = analyzed.map((a) => ({
+  const files = parsed.analyzed.map((a) => ({
     ...a,
     fanOut: graph.fanOutByFile.get(a.file) ?? 0,
   }));
   const summary = buildArchitectureSummary(files, graph.cycles);
   const checks = evaluateArchitectureChecks(files, summary, graph, thresholds);
-  return { checks, files, analyzed: analyzedFiles, summary };
+  return { checks, files, analyzed: parsed.analyzedFiles, summary, accounting: parsed.accounting };
+}
+
+function analyzeSourceFiles(ctx: CheckContext, srcFiles: readonly string[]): {
+  readonly rawImports: Map<string, readonly string[]>;
+  readonly analyzedFiles: AnalyzedFile[];
+  readonly analyzed: FileMetricSummary[];
+  readonly accounting: StageScanAccounting;
+} {
+  const rawImports = new Map<string, readonly string[]>();
+  const analyzedFiles: AnalyzedFile[] = [];
+  const analyzed: FileMetricSummary[] = [];
+  const unreadable: string[] = [];
+  const truncated: string[] = [];
+  for (const file of srcFiles) {
+    const readRes = readRepoFileBounded(ctx.rootDir, file, ctx.maxFileBytes);
+    if (!readRes.exists || readRes.content === null) {
+      unreadable.push(file);
+      continue;
+    }
+    if (readRes.truncated) truncated.push(file);
+    const out = analyzeTsFile(file, readRes.content);
+    rawImports.set(file, extractRelativeImports(out.tokens));
+    analyzedFiles.push(out);
+    analyzed.push(out.summary);
+  }
+  const accounting: StageScanAccounting = {
+    candidates: srcFiles.length,
+    checked: analyzed.length,
+    unreadable,
+    truncated,
+  };
+  return { rawImports, analyzedFiles, analyzed, accounting };
 }
 
 function evaluateArchitectureChecks(

@@ -74,6 +74,13 @@ export { hintForUnknownCommand, hintForUnsupportedTargetPath } from "./crossHint
 export { buildFeedbackDraft, ISSUE_TEMPLATES, redactText, REPO_URL } from "./feedback.js";
 export type { FeedbackInput, RedactionResult } from "./feedback.js";
 export { formatReport } from "./format.js";
+export {
+  evaluateScanCompleteness,
+  formatScanAccountingLine,
+  listGitTrackedFiles,
+  reconcileScanAccounting,
+} from "./scanAccounting.js";
+export type { ReconcileScanInput } from "./scanAccounting.js";
 export type { ReportFormat } from "./format.js";
 export { buildPrGateWorkflow, formatPrGateMarkdown } from "./prGate.js";
 export {
@@ -102,6 +109,8 @@ export type {
   FileMetricSummary,
   FunctionMetric,
   GhCommandRunner,
+  GitFilesRunner,
+  GuardrailsSecretsAccounting,
   RatchetBaseline,
   RatchetDelta,
   RatchetEvaluation,
@@ -109,7 +118,9 @@ export type {
   ScaffoldFileAction,
   ScaffoldOptions,
   ScaffoldResult,
+  ScanAccounting,
   ScanUntrustedTextOptions,
+  StageScanAccounting,
   SecurityConfig,
   SecurityFinding,
   SecurityFindingCategory,
