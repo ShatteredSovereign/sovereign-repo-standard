@@ -72,9 +72,11 @@ function checkReproducibility(ctx: CheckContext, pkg: ParsedPackageJson | null):
     typeof scripts.benchmark === "string" ||
     ctx.files.some((f) => /^scripts\/benchmark\./i.test(f));
   const hasStressOrRedteamTest = ctx.files.some(
-    (f) => /^test\/.*(?:stress|redteam|red-team|fuzz|bench).*\.(?:ts|js|mjs)$/i.test(f),
+    (f) => /^(?:test|tests|__tests__|src)\/.*(?:stress|redteam|red-team|fuzz|bench).*\.(?:ts|tsx|js|jsx|mjs|cjs)$/i.test(f),
   );
-  const hasTestFiles = ctx.files.some((f) => /^test\/.*\.test\.(?:ts|js|mjs)$/i.test(f));
+  const hasTestFiles = ctx.files.some(
+    (f) => /^(?:test|tests|__tests__|src)\/.*\.(?:test|spec)\.(?:ts|tsx|js|jsx|mjs|cjs)$/i.test(f),
+  );
 
   if (!hasTestFiles) {
     return {

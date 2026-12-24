@@ -2,6 +2,14 @@
 
 All notable changes to `sovereign-repo-standard` are documented here.
 
+## [0.4.1] - 2026-12-24
+
+- Fixed four false positives discovered during the v0.4.0 fleet sweep:
+  - `supply-chain.hygiene`: allow ambient `"vscode"` imports when `package.json` declares `engines.vscode` or `@types/vscode` in `devDependencies`.
+  - Colocated test files (`src/**/*.test.*`, `src/**/*.spec.*`): exclude colocated tests from production `architecture.*` / `design.*` / `hygiene.*` / `security.sabotage-patterns` scans and include them in `repro.tests-and-benchmarks` and `verification.redteam-tests`.
+  - `docs.comment-hygiene`: do not flag TypeScript numeric literal union type members (for example `rotate: 0 | 90 | 180 | 270` or `type Angle = 0 | 90 | 180 | 270`) as magic numbers.
+  - `docs.comment-hygiene`: do not flag code snippets inside JSDoc `/** ... */` fenced code blocks (```...```) as commented-out code.
+
 ## [0.4.0] - 2026-12-24
 
 - Added the deterministic v0.4.0 quality wave (12 checks in `src/quality/` and `src/checks/qualityWave.ts`). Every new check reports `warn`, so it fails only `--strict` audits, and each can be tuned or disabled in the `quality` section of `sovereign-standard.json`:

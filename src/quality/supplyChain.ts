@@ -19,14 +19,22 @@ function packageNameOf(spec: string): string {
   return spec.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0] ?? spec;
 }
 
+function hasVscodeEngine(pkg: Record<string, unknown>): boolean {
+  const engines = pkg.engines;
+  return typeof engines === "object" && engines !== null && !Array.isArray(engines) && typeof (engines as Record<string, unknown>).vscode === "string";
+}
+
+function addSectionKeys(section: unknown, out: Set<string>): void {
+  if (typeof section !== "object" || section === null || Array.isArray(section)) return;
+  for (const name of Object.keys(section)) out.add(name);
+}
+
 function declaredPackages(pkg: Record<string, unknown>): Set<string> {
   const out = new Set<string>();
   for (const key of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) {
-    const section = pkg[key];
-    if (typeof section === "object" && section !== null && !Array.isArray(section)) {
-      for (const name of Object.keys(section)) out.add(name);
-    }
+    addSectionKeys(pkg[key], out);
   }
+  if (hasVscodeEngine(pkg) || out.has("@types/vscode")) out.add("vscode");
   return out;
 }
 

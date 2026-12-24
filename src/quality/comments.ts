@@ -12,6 +12,7 @@
 
 import type { CommentSpan, Token } from "../analyzer/tokenizer.js";
 import { matchDelimiter } from "./model.js";
+import { magicNumberHits } from "./magicNumbers.js";
 import type { QualityHit, SourceUnit } from "./model.js";
 
 interface CommentInfo {
@@ -226,8 +227,19 @@ const CODE_COMMENT_RES = [
   /^[}\])]+;?$/,
 ];
 
+function stripJsdocFences(lines: readonly string[]): string[] {
+  const out: string[] = [];
+  let inFence = false;
+  for (const line of lines) {
+    if (line.startsWith("```")) { inFence = !inFence; continue; }
+    if (!inFence) out.push(line);
+  }
+  return out;
+}
+
 function commentedCodeLines(comment: CommentInfo): number {
-  const lines = docBody(comment.text).split("\n").map((l) => l.trim()).filter((l) => l.length > 0);
+  const raw = docBody(comment.text).split("\n").map((l) => l.trim()).filter((l) => l.length > 0);
+  const lines = comment.text.startsWith("/**") ? stripJsdocFences(raw) : raw;
   return lines.filter((l) => CODE_COMMENT_RES.some((re) => re.test(l))).length;
 }
 
@@ -239,64 +251,6 @@ function commentMarkerHit(comment: CommentInfo): boolean {
   const body = docBody(comment.text);
   const lines = body.split("\n").map((l) => l.trim());
   return lines.some((l) => MARKER_LEAD_RE.test(l) && !TICKET_RE.test(l));
-}
-
-const TRIVIAL_NUMBERS = new Set(["0", "1", "2", "10", "100", "1000"]);
-const SMALL_INTEGER_MAX = 16;
-const SLICE_LIKE = new Set(["slice", "substring", "substr", "padStart", "padEnd"]);
-
-function isTrivialNumber(value: string): boolean {
-  if (TRIVIAL_NUMBERS.has(value) || /^0[xXbBoO]/.test(value)) return true;
-  const n = Number(value);
-  return Number.isInteger(n) && Math.abs(n) <= SMALL_INTEGER_MAX;
-}
-
-function isSliceArgument(tokens: readonly Token[], i: number): boolean {
-  const prev = tokens[i - 1]?.value;
-  if (prev !== "(" && prev !== ",") return false;
-  for (let j = i - 1; j >= 0 && j > i - 12; j -= 1) {
-    if (tokens[j]?.value !== "(") continue;
-    return SLICE_LIKE.has(tokens[j - 1]?.value ?? "") && tokens[j - 2]?.value === ".";
-  }
-  return false;
-}
-
-function isIndexContext(tokens: readonly Token[], i: number): boolean {
-  const prev = tokens[i - 1]?.value;
-  const next = tokens[i + 1]?.value;
-  if (prev === "[" ) return true;
-  if (prev === "-" && tokens[i - 2]?.value === "[") return true;
-  if (prev === "." ) return true;
-  return next === "]" && prev === "[";
-}
-
-function inConstDeclaration(tokens: readonly Token[], i: number): boolean {
-  for (let j = i - 1; j >= 0 && j > i - 40; j -= 1) {
-    const v = tokens[j]?.value;
-    if (v === ";" || v === "}") return false;
-    if (v === "const" && tokens[j]?.kind === "ident") return true;
-  }
-  return false;
-}
-
-const NAMED_VALUE_PREFIXES = new Set([":", "-"]);
-
-function isUnexplainedMagic(t: readonly Token[], i: number): boolean {
-  const value = (t[i]?.value ?? "").replace(/_/g, "").replace(/n$/, "");
-  if (isTrivialNumber(value) || NAMED_VALUE_PREFIXES.has(t[i - 1]?.value ?? "")) return false;
-  return !(isIndexContext(t, i) || isSliceArgument(t, i) || inConstDeclaration(t, i));
-}
-
-function magicNumberHits(unit: SourceUnit): QualityHit[] {
-  const hits: QualityHit[] = [];
-  const t = unit.tokens;
-  for (let i = 0; i < t.length; i += 1) {
-    const tok = t[i];
-    if (tok?.kind === "number" && isUnexplainedMagic(t, i)) {
-      hits.push({ file: unit.file, line: tok.line, detail: "magic number " + tok.value });
-    }
-  }
-  return hits;
 }
 
 function commentHits(unit: SourceUnit, c: CommentInfo): QualityHit[] {
