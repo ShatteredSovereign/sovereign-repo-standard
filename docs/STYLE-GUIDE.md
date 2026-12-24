@@ -2,9 +2,9 @@
 
 Consistent presentation, CLI ergonomics, and brand standards across every public `ShatteredSovereign/sovereign-*` repository. Enforced alongside automated code, complexity, Ousterhout deep-module, and zero-LLM security gates in `sovereign-repo-standard`.
 
-## 1. Visual & Brand Alignment
-- **Palette & tokens:** Align web, extension, and terminal demo visuals with the Infinite OS `--sov-*` dark palette (deep obsidian background, crisp high-contrast neutral text, Throne-purple primary accent, emerald pass / amber warn / crimson fail status colors). Avoid generic default blues or raw uncoordinated hex values.
-- **No premature UI library:** Libraries and CLIs stay zero-dependency TypeScript. A shared public `sovereign-ui` Lit web-component library (sharing the `--sov-*` tokens) will be extracted once two public UI repositories need shared components.
+## 1. Visual & Brand Identity (Standalone Public Suite)
+- **Standalone public palette:** Public `sovereign-*` repos, docs, and terminal demo recordings use a clean, high-contrast dark technical palette of their own (charcoal/slate surface, crisp neutral foreground, muted steel borders, emerald pass / amber warn / crimson fail semantic status colors). Keep public visuals self-contained; do not inherit private internal product assets, names, or theme packages.
+- **No premature UI library:** Libraries and CLIs stay zero-dependency TypeScript. A standalone public `sovereign-ui` component library will be extracted only once two public UI repositories need shared components, with its own public token set.
 - **Demo GIFs (`docs/demo.gif`):** Every public CLI or tool ships a crisp, reproducible terminal or UI demo GIF recorded against real benchmark/stress outputs (no mocked output, no marketing fluff).
 
 ## 2. README Structure & Hub Links
