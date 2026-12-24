@@ -13,4 +13,5 @@ export { runHygieneChecks } from "./hygiene.js";
 export { extractRepoSlug, runPackageJsonChecks } from "./packageJson.js";
 export { runSecurityChecks } from "./security.js";
 export { runVerificationChecks } from "./verification.js";
+export { runQualityWaveChecks } from "./qualityWave.js";
 export { runWorkflowChecks } from "./workflows.js";

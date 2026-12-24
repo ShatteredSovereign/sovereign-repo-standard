@@ -8,6 +8,13 @@
  * @packageDocumentation
  */
 
+const CHAR_UPPER_A = 65;
+const CHAR_UPPER_Z = 90;
+const CHAR_LOWER_A = 97;
+const CHAR_LOWER_Z = 122;
+const CHAR_DIGIT_0 = 48;
+const CHAR_DIGIT_9 = 57;
+
 /** Token category produced by tokenizeTs. */
 export type TokenKind = "ident" | "string" | "number" | "punct" | "regex";
 
@@ -311,8 +318,8 @@ function canStartRegex(prev: Token | undefined): boolean {
 function isIdentStart(ch: string): boolean {
   const code = ch.charCodeAt(0);
   return (
-    (code >= 65 && code <= 90) ||
-    (code >= 97 && code <= 122) ||
+    (code >= CHAR_UPPER_A && code <= CHAR_UPPER_Z) ||
+    (code >= CHAR_LOWER_A && code <= CHAR_LOWER_Z) ||
     ch === "_" ||
     ch === "$"
   );
@@ -324,7 +331,7 @@ function isIdentContinue(ch: string): boolean {
 
 function isDigit(ch: string): boolean {
   const code = ch.charCodeAt(0);
-  return code >= 48 && code <= 57;
+  return code >= CHAR_DIGIT_0 && code <= CHAR_DIGIT_9;
 }
 
 function isNumberChar(ch: string): boolean {

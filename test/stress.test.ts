@@ -83,5 +83,5 @@ describe("stress tests (large repos, huge malformed files, concurrency)", () => 
     for (const r of reports) {
       expect(JSON.stringify(r)).toBe(baseline);
     }
-  });
+  }, 20_000);
 });

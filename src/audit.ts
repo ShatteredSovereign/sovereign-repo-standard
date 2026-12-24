@@ -23,6 +23,7 @@ import {
 } from "./checks/index.js";
 import { loadStandardConfig } from "./config.js";
 import { DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_SCAN_FILES, listRepoFilesSafe } from "./fsSafe.js";
+import { runQualityWaveChecks } from "./checks/qualityWave.js";
 import { evaluateRatchet } from "./ratchet.js";
 import type {
   ArchitectureSummary,
@@ -33,7 +34,7 @@ import type {
 } from "./types.js";
 
 /** Default tool version stamped when not explicitly supplied. */
-export const TOOL_VERSION = "0.3.0";
+export const TOOL_VERSION = "0.4.0";
 
 /**
  * Audit a local repository directory against the Sovereign public-repo standard.
@@ -65,6 +66,8 @@ export async function auditRepo(
   checks.push(...runDesignChecks(ctx, archOut.analyzed, config.design));
   checks.push(...runHygieneChecks(ctx, pkgOut.pkg, archOut.files));
   checks.push(...runSecurityChecks(ctx, config.security));
+
+  checks.push(...runQualityWaveChecks(ctx));
 
   const verifyOut = runVerificationChecks(ctx, pkgOut.pkg, thresholds);
   checks.push(...verifyOut.checks);

@@ -11,6 +11,9 @@ import type { ArchitectureThresholds, CheckResult, ThresholdPair } from "../type
 import type { CheckContext } from "./docs.js";
 import type { ParsedPackageJson } from "./packageJson.js";
 
+/** Basis-point scale used to round coverage percentages to two decimals. */
+const PERCENT_BASIS_POINTS = 10000;
+
 /** Result of running verification checks, including measured min per-file coverage if available. */
 export interface VerificationCheckOutput {
   readonly checks: CheckResult[];
@@ -138,7 +141,7 @@ function extractFinalPercents(
     const counts = Object.values(val.s).filter((n): n is number => typeof n === "number");
     if (counts.length === 0) continue;
     const covered = counts.filter((n) => n > 0).length;
-    entries.push({ file: rel, pct: Math.round((covered / counts.length) * 10000) / 100 });
+    entries.push({ file: rel, pct: Math.round((covered / counts.length) * PERCENT_BASIS_POINTS) / 100 });
   }
   return entries;
 }

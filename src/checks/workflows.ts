@@ -58,6 +58,7 @@ function isCommentBoundary(line: string, i: number): boolean {
   return i === 0 || line[i - 1] === " " || line[i - 1] === "\t";
 }
 
+/** Check GitHub Actions workflows for CI coverage, pinned actions, minimal permissions, and OIDC publishing. */
 export function runWorkflowChecks(ctx: CheckContext): CheckResult[] {
   const workflowFiles = ctx.files.filter(
     (f) => f.startsWith(".github/workflows/") && (f.endsWith(".yml") || f.endsWith(".yaml")),

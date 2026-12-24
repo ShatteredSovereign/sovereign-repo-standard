@@ -11,6 +11,9 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
+/** Maximum parent-directory steps walked when locating an existing ancestor. */
+const MAX_ANCESTOR_WALK = 64;
+
 /** Default maximum bytes read from any single file (1 MiB). */
 export const DEFAULT_MAX_FILE_BYTES = 1024 * 1024;
 
@@ -80,7 +83,7 @@ function safeRealpath(target: string): string | null {
 
 function nearestExistingAncestor(target: string, stopAt: string): string | null {
   let current = path.dirname(target);
-  for (let i = 0; i < 64; i += 1) {
+  for (let i = 0; i < MAX_ANCESTOR_WALK; i += 1) {
     if (fs.existsSync(current)) {
       return current;
     }
@@ -150,6 +153,7 @@ function emptyRead(exists: boolean, error?: string): BoundedReadResult {
   return { exists, content: null, truncated: false, bytesRead: 0, ...(error !== undefined ? { error } : {}) };
 }
 
+/** Return true when relPath resolves inside rootDir and exists on disk. */
 export function repoFileExists(rootDir: string, relPath: string): boolean {
   const resolved = resolveContainedPath(rootDir, relPath);
   if (resolved === null) {

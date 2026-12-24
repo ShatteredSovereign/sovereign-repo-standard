@@ -38,6 +38,7 @@ export interface CliIo {
 const HELP_FLAGS = new Set(["--help", "-h"]);
 const VERSION_FLAGS = new Set(["--version", "-v"]);
 
+/** Return true when CLI output is an interactive terminal outside CI, so Star and feedback links may be shown. */
 export function showInteractiveFooter(io: CliIo): boolean {
   return io.isInteractive && !io.isCi;
 }

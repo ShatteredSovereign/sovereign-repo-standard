@@ -2,6 +2,25 @@
 
 All notable changes to `sovereign-repo-standard` are documented here.
 
+## [0.4.0] - 2026-12-24
+
+- Added the deterministic v0.4.0 quality wave (12 checks in `src/quality/` and `src/checks/qualityWave.ts`). Every new check reports `warn`, so it fails only `--strict` audits, and each can be tuned or disabled in the `quality` section of `sovereign-standard.json`:
+  - `purity.library-side-effects`: flags `process.exit`, `console.log`/`warn`/`error`/`info`/`debug`, and ambient `process.env` reads in library modules. Bin entrypoints, `cli`/`*Cli`/`*Bin` files, and `quality.cliFiles` are exempt.
+  - `purity.floating-promises`: flags `expr.then(...)` expression statements that are not awaited, returned, voided, assigned, or followed by `.catch()`/`.finally()`.
+  - `purity.core-io-boundary`: flags modules in `core/`, `domain/`, or `pure/` directories (or `quality.coreModules`) that import `fs`, `child_process`, `http`, `https`, `net`, `tls`, `dgram`, or `cluster`. Repositories without a declared or inferred pure core are not flagged.
+  - `types.honesty`: flags explicit `any`, `@ts-ignore`, `@ts-nocheck`, `@ts-expect-error` without an explanation, postfix non-null `!` assertions, and `as unknown as` double casts in `src/`.
+  - `hygiene.dead-exports`: flags `src/` modules that nothing imports (orphans) and exported symbols that are referenced neither elsewhere nor inside their own file. `package.json` entrypoints are exempt, and `quality.allowDeadExports` allowlists intentional exports.
+  - `hygiene.code-clones`: rolling-hash detector for duplicated normalized token blocks (identifiers and literals normalized, verified token by token). Default window is 200 tokens; low-diversity and literal-heavy windows are ignored. Tune with `quality.cloneWindowTokens`.
+  - `hygiene.dependency-direction`: flags core or entry modules that import CLI, bin, adapter, or formatter modules.
+  - `resilience.bounded-resources`: flags `fetch()` without a `signal`, `spawn`/`execFile` (and sync variants) without `timeout` or `signal`, `readFileSync()` on caller-supplied path names, and `Promise.all()` over literal lists above 1000 items. Unbounded `Promise.all(items.map(...))` over dynamic arrays is not detected.
+  - `testing.honesty`: flags `.skip`/`.only` on `it`/`test`/`describe`, tests with no assertion or only `toBeDefined`/`toBeTruthy`/`toBeFalsy`, and `setTimeout` sleeps with a positive literal delay in test files.
+  - `supply-chain.hygiene`: flags imports of packages not declared in `package.json` (phantom imports), `preinstall`/`install`/`postinstall` scripts, and runtime dependency counts above `quality.maxRuntimeDependencies` (default 10).
+  - `docs.api-jsdoc`: requires a module-header docblock in each `src/` file and JSDoc on exported functions, classes, and interfaces; flags parrot JSDoc whose text only restates the symbol name, and `@param` tags that name no parameter of the attached function.
+  - `docs.comment-hygiene`: flags commented-out code blocks (two or more code-shaped comment lines), `TODO`/`FIXME`/`HACK`/`XXX` comments without an issue reference (`#123`, `ABC-123`, or a URL), and unexplained magic numbers outside named `const` declarations. Integers with absolute value up to 16, `-1`, `0`, `1`, `2`, `10`, `100`, `1000`, hex/binary/octal literals, index positions, `slice`/`substring` arguments, negative literals, and object property values are exempt.
+- Set `quality.disabled` to a list of check ids to skip individual checks.
+- Removed an `as unknown as` double cast in threshold merging and replaced several inline magic numbers in `src/` with named constants so the repository passes its own new checks.
+- Changed the sandbox-free stress test timeout for 16 concurrent audits to 20 s, because the new checks roughly double audit time (about 200 ms to about 390 ms per audit of this repository).
+
 ## [0.3.0] - 2026-12-24
 
 - Added Ousterhout deep-module and anti-slop design checks (`src/analyzer/designScan.ts`, `src/analyzer/passthroughScan.ts`, `src/checks/design.ts`):
