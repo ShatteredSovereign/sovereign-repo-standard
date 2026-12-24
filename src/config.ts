@@ -176,11 +176,20 @@ function mergeThresholds(
   overrides?: Partial<ArchitectureThresholds>,
 ): ArchitectureThresholds {
   if (overrides === undefined) return base;
-  const merged: Record<string, ThresholdPair> = { ...base };
-  for (const [key, val] of Object.entries(overrides)) {
-    if (val !== undefined) merged[key] = val;
-  }
-  return merged as unknown as ArchitectureThresholds;
+  return {
+    fileLoc: pickPair(overrides.fileLoc, base.fileLoc),
+    functionLoc: pickPair(overrides.functionLoc, base.functionLoc),
+    params: pickPair(overrides.params, base.params),
+    nestingDepth: pickPair(overrides.nestingDepth, base.nestingDepth),
+    cyclomatic: pickPair(overrides.cyclomatic, base.cyclomatic),
+    cognitive: pickPair(overrides.cognitive, base.cognitive),
+    fanOut: pickPair(overrides.fanOut, base.fanOut),
+    perFileCoverage: pickPair(overrides.perFileCoverage, base.perFileCoverage),
+  };
+}
+
+function pickPair(override: ThresholdPair | undefined, base: ThresholdPair): ThresholdPair {
+  return override === undefined ? base : override;
 }
 
 function mergeDesignConfig(base: DesignConfig, overrides?: Partial<DesignConfig>): DesignConfig {

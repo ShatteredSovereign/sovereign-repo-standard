@@ -14,6 +14,9 @@ import { readRepoFileBounded } from "../fsSafe.js";
 import type { CheckResult, DesignConfig, ThresholdPair } from "../types.js";
 import type { CheckContext } from "./docs.js";
 
+/** Minimum trimmed length for an architecture document to count as present. */
+const MIN_ARCHITECTURE_DOC_CHARS = 200;
+
 /** Run all deterministic Ousterhout design and anti-slop checks over src/. */
 export function runDesignChecks(
   ctx: CheckContext,
@@ -204,7 +207,7 @@ function checkArchitectureDoc(
 function findArchitectureDocPath(ctx: CheckContext): string | null {
   for (const relPath of ["ARCHITECTURE.md", "docs/ARCHITECTURE.md"]) {
     const doc = readRepoFileBounded(ctx.rootDir, relPath, ctx.maxFileBytes);
-    if (doc.content !== null && doc.content.trim().length >= 200) return relPath;
+    if (doc.content !== null && doc.content.trim().length >= MIN_ARCHITECTURE_DOC_CHARS) return relPath;
   }
   const readme = readRepoFileBounded(ctx.rootDir, "README.md", ctx.maxFileBytes);
   if (readme.content !== null && /^##\s+Architecture\b/im.test(readme.content)) return "README.md";

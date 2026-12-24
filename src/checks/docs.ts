@@ -7,6 +7,9 @@
 import { readRepoFileBounded, repoFileExists } from "../fsSafe.js";
 import type { CheckResult } from "../types.js";
 
+/** Minimum SECURITY.md length that counts as a substantive policy. */
+const MIN_SECURITY_POLICY_CHARS = 120;
+
 /** Context shared across check modules. */
 export interface CheckContext {
   readonly rootDir: string;
@@ -54,7 +57,7 @@ function checkReadme(ctx: CheckContext): CheckResult {
     };
   }
   const text = read.content.trim();
-  if (text.length < 120) {
+  if (text.length < MIN_SECURITY_POLICY_CHARS) {
     return {
       id: "docs.readme-md",
       category: "docs",

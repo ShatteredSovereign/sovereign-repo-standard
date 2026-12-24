@@ -17,7 +17,12 @@ export type CheckCategory =
   | "reproducibility"
   | "security"
   | "verification"
-  | "workflows";
+  | "workflows"
+  | "purity"
+  | "types"
+  | "resilience"
+  | "testing"
+  | "supply-chain";
 
 /** Outcome status of an individual audit check. */
 export type CheckStatus = "pass" | "fail" | "warn" | "skip";

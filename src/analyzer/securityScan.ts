@@ -24,6 +24,11 @@ import { scanSourceSabotage } from "./sabotageScan.js";
 export { scanSourceSabotage } from "./sabotageScan.js";
 export type { SabotageScanOptions } from "./sabotageScan.js";
 
+/** Cap on invisible-Unicode findings recorded per file. */
+const MAX_UNICODE_FINDINGS = 25;
+/** Characters of context kept after a finding in its excerpt. */
+const EXCERPT_AFTER_CHARS = 24;
+
 /** Result of scanning text for invisible / Trojan Source Unicode characters. */
 export interface InvisibleUnicodeResult {
   readonly findings: readonly SecurityFinding[];
@@ -172,7 +177,7 @@ function recordUnicodeHit(
   text: string,
   hit: { readonly cp: number; readonly i: number; readonly line: number; readonly kind: { readonly ruleId: string; readonly label: string } },
 ): void {
-  if (findings.length >= 25) return;
+  if (findings.length >= MAX_UNICODE_FINDINGS) return;
   findings.push({
     category: "invisible-unicode",
     ruleId: hit.kind.ruleId,
@@ -180,7 +185,7 @@ function recordUnicodeHit(
     line: hit.line,
     offset: hit.i,
     signal: hit.kind.label + " (U+" + hit.cp.toString(16).toUpperCase().padStart(4, "0") + ")",
-    excerpt: text.slice(Math.max(0, hit.i - 16), Math.min(text.length, hit.i + 24)).replace(/\s+/g, " "),
+    excerpt: text.slice(Math.max(0, hit.i - 16), Math.min(text.length, hit.i + EXCERPT_AFTER_CHARS)).replace(/\s+/g, " "),
   });
 }
 

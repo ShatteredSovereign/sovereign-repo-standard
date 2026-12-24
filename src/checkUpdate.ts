@@ -16,7 +16,7 @@ export interface FetchLike {
   }>;
 }
 
-/** Options for checkForUpdate. */
+/** Options for checkForUpdate: injectable fetch implementation, timeout, and registry URL override. */
 export interface CheckUpdateOptions {
   readonly packageName?: string;
   readonly currentVersion: string;

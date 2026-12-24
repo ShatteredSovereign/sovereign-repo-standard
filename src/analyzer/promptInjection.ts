@@ -10,6 +10,11 @@
 
 import type { SecurityFinding } from "../types.js";
 
+/** Minimum normalized length before fuzzy trigram clustering is attempted. */
+const MIN_FUZZY_INPUT_CHARS = 24;
+/** Minimum trigram-cluster similarity treated as a fuzzy injection match. */
+const MIN_FUZZY_CLUSTER_SCORE = 0.48;
+
 /** Result of scanning text for prompt-injection and reviewer-hijack signals. */
 export interface PromptInjectionScanResult {
   readonly findings: readonly SecurityFinding[];
@@ -189,7 +194,7 @@ function scoreNormalizedSegment(norm: string, bonus: number): SegmentMatch {
     matchPipeExecRule(norm, bonus),
   ];
   let best = pickBestMatch(candidates);
-  if (best.score === 0 && norm.length >= 24) {
+  if (best.score === 0 && norm.length >= MIN_FUZZY_INPUT_CHARS) {
     best = matchFuzzyCluster(norm, bonus);
   }
   return best;
@@ -224,7 +229,7 @@ function matchPipeExecRule(norm: string, bonus: number): SegmentMatch {
 
 function matchFuzzyCluster(norm: string, bonus: number): SegmentMatch {
   const fuzzy = scoreTrigramCluster(norm);
-  if (fuzzy < 0.48) return EMPTY_MATCH;
+  if (fuzzy < MIN_FUZZY_CLUSTER_SCORE) return EMPTY_MATCH;
   return {
     score: Math.round(fuzzy * 8) + bonus,
     ruleId: "pi.fuzzy-cluster",

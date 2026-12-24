@@ -110,6 +110,15 @@ if (!report.passed) {
 - **Code Safety & Hygiene**: unannotated empty `catch {}` blocks, explicit `: any` / `as any`, `tsconfig.json` `"strict": true`, and ESLint `--max-warnings 0`.
 - **Ousterhout Deep-Module & Anti-Slop Design (`design.*`)**: flags shallow modules with disproportionately thin exported APIs, pure pass-through wrapper functions, micro-file sprawl (`< 15` code LOC), public-API leakage (wildcard `export *` or untyped `Record<string, unknown>` bags), and missing `ARCHITECTURE.md` in multi-module repos (`>= 6` modules).
 - **Zero-LLM Security & Anti-Sabotage (`security.*`)**: hard-fails on Trojan Source bidirectional overrides (`U+202A–U+202E`, `U+2066–U+2069`), Unicode tag-block stealth chars (`U+E0000–U+E007F`), zero-width characters, prompt-injection / AI-reviewer hijack directives (normalized for homoglyphs, leetspeak, hidden HTML comments, and fuzzy character 3-gram clusters), and sabotage patterns (`.skip` tests, `@ts-ignore`/`@ts-nocheck`, unjustified `eslint-disable`, high-entropy obfuscated blobs, unexpected `eval`/`Function`/`child_process`). Also exported directly as `scanUntrustedText(text)` for LLM harnesses.
+- **v0.4.0 Quality Wave**: 12 deterministic checks, each reported as a warning that fails `--strict`:
+  - Purity: `purity.library-side-effects` (no `process.exit`, console output, or `process.env` in library modules), `purity.floating-promises` (unhandled `.then()` statements), and `purity.core-io-boundary` (`core/`, `domain/`, `pure/` modules must not import filesystem, process, or network built-ins).
+  - Type honesty: `types.honesty` flags `any`, `@ts-ignore`/`@ts-nocheck`, unexplained `@ts-expect-error`, non-null `!`, and `as unknown as`.
+  - Structure: `hygiene.dead-exports` (unused exports and orphan modules), `hygiene.code-clones` (duplicated normalized token blocks, default 200 tokens), and `hygiene.dependency-direction` (core importing CLI/adapter/formatter modules).
+  - Resilience: `resilience.bounded-resources` flags `fetch` without `signal`, `spawn`/`execFile` without `timeout`/`signal`, unbounded caller-path `readFileSync`, and huge literal `Promise.all` lists.
+  - Tests: `testing.honesty` flags `.skip`/`.only`, assertion-free or weak-only tests, and real `setTimeout` sleeps.
+  - Supply chain: `supply-chain.hygiene` flags phantom imports, install lifecycle scripts, and runtime dependencies above the budget (default 10).
+  - Documentation: `docs.api-jsdoc` requires module headers and JSDoc on exported functions, classes, and interfaces, and flags parrot comments and stale `@param` tags. `docs.comment-hygiene` flags commented-out code, TODO/FIXME/HACK comments without an issue reference, and unexplained magic numbers.
+
 - **Verification & Ratchet**: `test:coverage` script, per-file line coverage floor when coverage JSON is present (warn < 70%, fail < 50%), red-team/hostile-input tests, reproducible `scripts/benchmark.*` + `docs/BENCHMARK.md` evidence, live `smoke` play-test script, and `.sovereign-ratchet.json` no-regression checks.
 
 - **Docs & Issue Templates**: `README.md` (usage/install presence), `LICENSE`, `SECURITY.md` (private vulnerability reporting), `CONTRIBUTING.md`, `CHANGELOG.md`, `.github/ISSUE_TEMPLATE/{bug_report,feature_request,config}.yml`.
@@ -139,6 +148,15 @@ if (!result.safe) {
   "security": {
     "allowChildProcess": ["src/checks/github.ts"],
     "ignorePromptInjectionPaths": ["test/redteam.test.ts"]
+  },
+  "quality": {
+    "cliFiles": [],
+    "coreModules": [],
+    "allowDeadExports": [],
+    "disabled": [],
+    "cloneWindowTokens": 200,
+    "maxRuntimeDependencies": 10,
+    "enforceCoreIoBoundary": true
   }
 }
 ```
@@ -154,6 +172,8 @@ npm run benchmark
 See [docs/BENCHMARK.md](docs/BENCHMARK.md) for measured timings, peak memory, and hostile-input results.
 
 ## Scope & Known Limits
+
+- The v0.4.0 checks are lexical and token-based, not type-aware. `purity.floating-promises` only sees `.then()` chains, not unawaited calls to async functions. Dead-export detection treats a name as used if the same identifier appears anywhere else, so common names can hide an unused export. Clone detection compares normalized tokens, so boilerplate under 200 tokens is intentionally ignored.
 
 - **Not a git-history secret scanner**: `workflows.no-leaked-secrets` checks workflow YAML files for obvious hardcoded token prefixes, not full repository history or entropy scanning. Use [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) for secret scanning and pre-commit guardrails.
 - **Static YAML & source heuristics**: workflow and CLI checks intentionally avoid executing untrusted repository code or heavy YAML/AST parsers so auditing untrusted repos stays fast, dependency-free, and safe against ReDoS. Unusual YAML anchors or dynamically constructed CLI flags may require manual review.
