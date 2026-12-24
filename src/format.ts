@@ -5,6 +5,7 @@
  */
 
 import { formatPrGateMarkdown } from "./prGate.js";
+import { formatScanAccountingLine } from "./scanAccounting.js";
 import type { AuditReport, CheckStatus } from "./types.js";
 
 /** Supported output formats for audit reports. */
@@ -37,6 +38,7 @@ function formatText(report: AuditReport): string {
   lines.push(
     `Summary: ${String(report.summary.passed)} passed, ${String(report.summary.failed)} failed, ${String(report.summary.warnings)} warnings, ${String(report.summary.skipped)} skipped`,
   );
+  appendTextScanAccounting(lines, report);
   appendTextMetrics(lines, report);
   lines.push("");
 
@@ -56,4 +58,9 @@ function appendTextMetrics(lines: string[], report: AuditReport): void {
   lines.push(
     `Architecture: ${String(m.filesAnalyzed)} files, ${String(m.functionsAnalyzed)} fns | max file LOC ${String(m.maxFileLoc)}, fn LOC ${String(m.maxFunctionLoc)}, nesting ${String(m.maxNestingDepth)}, cyclomatic ${String(m.maxCyclomatic)}, cognitive ${String(m.maxCognitive)} (total ${String(m.totalCognitive)})`,
   );
+}
+
+function appendTextScanAccounting(lines: string[], report: AuditReport): void {
+  if (report.scanAccounting === undefined) return;
+  lines.push(`Files: ${formatScanAccountingLine(report.scanAccounting)}`);
 }

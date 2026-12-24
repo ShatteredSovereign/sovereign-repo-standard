@@ -23,7 +23,8 @@ export const DEFAULT_MAX_SCAN_FILES = 2000;
 /** Default maximum directory recursion depth. */
 export const DEFAULT_MAX_SCAN_DEPTH = 12;
 
-const IGNORED_DIRS = new Set([
+/** Directory names excluded from recursive repository walks. */
+export const IGNORED_DIRS: ReadonlySet<string> = new Set([
   "node_modules",
   ".git",
   "dist",
@@ -177,6 +178,8 @@ export interface ListDirResult {
   readonly files: readonly string[];
   readonly truncated: boolean;
   readonly skippedSymlinks: number;
+  readonly skippedDepth: number;
+  readonly unreadableDirs: readonly string[];
 }
 
 /**
@@ -190,11 +193,11 @@ export function listRepoFilesSafe(
 ): ListDirResult {
   const canonicalRoot = safeRealpath(rootDir);
   if (canonicalRoot === null) {
-    return { files: [], truncated: false, skippedSymlinks: 0 };
+    return { files: [], truncated: false, skippedSymlinks: 0, skippedDepth: 0, unreadableDirs: [] };
   }
   const startAbs = resolveContainedPath(canonicalRoot, relDir);
   if (startAbs === null) {
-    return { files: [], truncated: false, skippedSymlinks: 0 };
+    return { files: [], truncated: false, skippedSymlinks: 0, skippedDepth: 0, unreadableDirs: [] };
   }
   const walkCtx: WalkContext = {
     canonicalRoot,
@@ -204,10 +207,19 @@ export function listRepoFilesSafe(
     files: [],
     truncated: false,
     skippedSymlinks: 0,
+    skippedDepth: 0,
+    unreadableDirs: [],
   };
   walkDir(walkCtx, startAbs, 0);
   walkCtx.files.sort();
-  return { files: walkCtx.files, truncated: walkCtx.truncated, skippedSymlinks: walkCtx.skippedSymlinks };
+  walkCtx.unreadableDirs.sort();
+  return {
+    files: walkCtx.files,
+    truncated: walkCtx.truncated,
+    skippedSymlinks: walkCtx.skippedSymlinks,
+    skippedDepth: walkCtx.skippedDepth,
+    unreadableDirs: walkCtx.unreadableDirs,
+  };
 }
 
 interface WalkContext {
@@ -218,10 +230,16 @@ interface WalkContext {
   readonly files: string[];
   truncated: boolean;
   skippedSymlinks: number;
+  skippedDepth: number;
+  readonly unreadableDirs: string[];
 }
 
 function walkDir(w: WalkContext, currentAbs: string, depth: number): void {
-  if (depth > w.maxDepth) return;
+  if (depth > w.maxDepth) {
+    w.skippedDepth += 1;
+    w.truncated = true;
+    return;
+  }
   if (w.files.length >= w.maxFiles) {
     w.truncated = true;
     return;
@@ -229,7 +247,7 @@ function walkDir(w: WalkContext, currentAbs: string, depth: number): void {
   const realDir = safeRealpath(currentAbs);
   if (realDir === null || !isWithinRoot(w.canonicalRoot, realDir) || w.visitedDirs.has(realDir)) return;
   w.visitedDirs.add(realDir);
-  const entries = readDirSorted(realDir);
+  const entries = readDirSorted(w, realDir);
   for (const entry of entries) {
     if (w.files.length >= w.maxFiles) {
       w.truncated = true;
@@ -239,10 +257,11 @@ function walkDir(w: WalkContext, currentAbs: string, depth: number): void {
   }
 }
 
-function readDirSorted(realDir: string): fs.Dirent[] {
+function readDirSorted(w: WalkContext, realDir: string): fs.Dirent[] {
   try {
     return fs.readdirSync(realDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
   } catch {
+    w.unreadableDirs.push(toPosixRel(w.canonicalRoot, realDir) || ".");
     return [];
   }
 }

@@ -24,19 +24,26 @@ import {
 import { loadStandardConfig } from "./config.js";
 import { DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_SCAN_FILES, listRepoFilesSafe } from "./fsSafe.js";
 import { runQualityWaveChecks } from "./checks/qualityWave.js";
-import { runGuardrailsChecks } from "./checks/guardrails.js";
+import { runGuardrailsAudit } from "./checks/guardrails.js";
 import { evaluateRatchet } from "./ratchet.js";
+import { evaluateScanCompleteness, reconcileScanAccounting } from "./scanAccounting.js";
 import type { GuardrailsCheckOptions } from "./checks/guardrails.js";
+import type { ListDirResult } from "./fsSafe.js";
 import type {
   ArchitectureSummary,
   AuditOptions,
   AuditReport,
   AuditSummary,
   CheckResult,
+  GitFilesRunner,
+  GuardrailsSecretsAccounting,
+  ScanAccounting,
+  StageScanAccounting,
+  StandardConfig,
 } from "./types.js";
 
 /** Default tool version stamped when not explicitly supplied. */
-export const TOOL_VERSION = "0.6.0";
+export const TOOL_VERSION = "0.6.1";
 
 /**
  * Audit a local repository directory against the Sovereign public-repo standard.
@@ -47,58 +54,75 @@ export async function auditRepo(
 ): Promise<AuditReport> {
   const resolvedRoot = assertTargetDir(targetDir);
   const opts = normalizeAuditOptions(options);
-  const { maxFileBytes, maxScanFiles, strict } = opts;
-  const listing = listRepoFilesSafe(resolvedRoot, ".", { maxFiles: maxScanFiles });
-  const ctx = { rootDir: resolvedRoot, maxFileBytes, files: listing.files };
-  const config = loadStandardConfig(resolvedRoot, maxFileBytes, {
-    ...(options.thresholds !== undefined ? { thresholds: options.thresholds } : {}),
-    ...(options.design !== undefined ? { design: options.design } : {}),
-    ...(options.security !== undefined ? { security: options.security } : {}),
-  });
-  const { thresholds } = config;
-
-  const checks: CheckResult[] = [...runDocsChecks(ctx)];
-  const pkgOut = runPackageJsonChecks(ctx);
-  checks.push(...pkgOut.checks);
-  checks.push(...runWorkflowChecks(ctx));
-  checks.push(...runCliAndReproChecks(ctx, pkgOut.pkg));
-
-  const archOut = runArchitectureChecks(ctx, thresholds);
-  checks.push(...archOut.checks);
-  checks.push(...runDesignChecks(ctx, archOut.analyzed, config.design));
-  checks.push(...runHygieneChecks(ctx, pkgOut.pkg, archOut.files));
-  checks.push(...runSecurityChecks(ctx, config.security));
-
-  checks.push(...runQualityWaveChecks(ctx), ...runGuardrailsChecks(resolvedRoot, maxFileBytes, opts.guardrails));
-
-  const verifyOut = runVerificationChecks(ctx, pkgOut.pkg, thresholds);
-  checks.push(...verifyOut.checks);
-
-  const metrics: ArchitectureSummary = {
-    ...archOut.summary,
-    minFileCoveragePct: verifyOut.minFileCoveragePct,
-  };
-  const ratchetOut = evaluateRatchet(resolvedRoot, maxFileBytes, metrics);
-  checks.push(ratchetOut.check);
+  const local = runLocalAuditChecks(resolvedRoot, opts, options);
 
   if (options.github) {
-    const slug = options.repoSlug ?? extractRepoSlug(pkgOut.pkg?.repository);
-    checks.push(...(await runGitHubChecks(slug, options.ghRunner)));
+    const slug = options.repoSlug ?? extractRepoSlug(local.repository);
+    local.checks.push(...(await runGitHubChecks(slug, options.ghRunner)));
   }
 
-  sortChecks(checks);
-  const summary = summarizeChecks(checks);
+  sortChecks(local.checks);
+  const summary = summarizeChecks(local.checks);
 
   return {
     schemaVersion: "1.0.0",
     toolVersion: opts.toolVersion,
-    targetName: pkgOut.pkg?.name ?? path.basename(resolvedRoot),
-    strict,
-    passed: evaluatePassed(summary, strict),
+    targetName: local.targetName,
+    strict: opts.strict,
+    passed: evaluatePassed(summary, opts.strict),
     summary,
+    checks: local.checks,
+    metrics: local.metrics,
+    ...(local.ratchet !== undefined ? { ratchet: local.ratchet } : {}),
+    scanAccounting: local.scanAccounting,
+  };
+}
+
+function runLocalAuditChecks(
+  resolvedRoot: string,
+  opts: ReturnType<typeof normalizeAuditOptions>,
+  options: AuditOptions,
+): {
+  readonly checks: CheckResult[];
+  readonly metrics: ArchitectureSummary;
+  readonly ratchet: ReturnType<typeof evaluateRatchet>["evaluation"];
+  readonly scanAccounting: ScanAccounting;
+  readonly targetName: string;
+  readonly repository: unknown;
+} {
+  const listing = listRepoFilesSafe(resolvedRoot, ".", { maxFiles: opts.maxScanFiles });
+  const ctx = { rootDir: resolvedRoot, maxFileBytes: opts.maxFileBytes, files: listing.files };
+  const config = loadStandardConfig(resolvedRoot, opts.maxFileBytes, pickConfigOverrides(options));
+
+  const pkgOut = runPackageJsonChecks(ctx);
+  const archOut = runArchitectureChecks(ctx, config.thresholds);
+  const secOut = runSecurityChecks(ctx, config.security);
+  const guardrailsOut = runGuardrailsAudit(resolvedRoot, opts.maxFileBytes, opts.guardrails);
+  const verifyOut = runVerificationChecks(ctx, pkgOut.pkg, config.thresholds);
+  const scanAccounting = buildScanAccounting({
+    rootDir: resolvedRoot,
+    listing,
+    architecture: archOut.accounting,
+    security: secOut.accounting,
+    guardrailsSecrets: guardrailsOut.secretsAccounting,
+    gitFilesRunner: options.gitFilesRunner,
+  });
+  const metrics: ArchitectureSummary = { ...archOut.summary, minFileCoveragePct: verifyOut.minFileCoveragePct };
+  const ratchetOut = evaluateRatchet(resolvedRoot, opts.maxFileBytes, metrics);
+
+  const checks: CheckResult[] = [
+    ...runDocsChecks(ctx), ...pkgOut.checks, ...runWorkflowChecks(ctx), ...runCliAndReproChecks(ctx, pkgOut.pkg),
+    ...archOut.checks, ...runDesignChecks(ctx, archOut.analyzed, config.design), ...runHygieneChecks(ctx, pkgOut.pkg, archOut.files),
+    ...secOut.checks, ...runQualityWaveChecks(ctx), ...guardrailsOut.checks,
+    evaluateScanCompleteness(scanAccounting), ...verifyOut.checks, ratchetOut.check,
+  ];
+  return {
     checks,
     metrics,
-    ...(ratchetOut.evaluation !== undefined ? { ratchet: ratchetOut.evaluation } : {}),
+    ratchet: ratchetOut.evaluation,
+    scanAccounting,
+    targetName: pkgOut.pkg?.name ?? path.basename(resolvedRoot),
+    repository: pkgOut.pkg?.repository,
   };
 }
 
@@ -151,4 +175,32 @@ function assertTargetDir(targetDir: string): string {
 
 function evaluatePassed(summary: AuditSummary, strict: boolean): boolean {
   return strict ? summary.failed === 0 && summary.warnings === 0 : summary.failed === 0;
+}
+
+function pickConfigOverrides(options: AuditOptions): StandardConfig {
+  return {
+    ...(options.thresholds !== undefined ? { thresholds: options.thresholds } : {}),
+    ...(options.design !== undefined ? { design: options.design } : {}),
+    ...(options.security !== undefined ? { security: options.security } : {}),
+  };
+}
+
+interface BuildScanAccountingArgs {
+  readonly rootDir: string;
+  readonly listing: ListDirResult;
+  readonly architecture: StageScanAccounting;
+  readonly security: StageScanAccounting & { readonly skippedIgnored: number };
+  readonly guardrailsSecrets: GuardrailsSecretsAccounting | undefined;
+  readonly gitFilesRunner: GitFilesRunner | undefined;
+}
+
+function buildScanAccounting(args: BuildScanAccountingArgs): ScanAccounting {
+  return reconcileScanAccounting({
+    rootDir: args.rootDir,
+    listing: args.listing,
+    architecture: args.architecture,
+    security: args.security,
+    ...(args.guardrailsSecrets !== undefined ? { guardrailsSecrets: args.guardrailsSecrets } : {}),
+    ...(args.gitFilesRunner !== undefined ? { gitFilesRunner: args.gitFilesRunner } : {}),
+  });
 }

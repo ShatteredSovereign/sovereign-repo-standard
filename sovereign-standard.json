@@ -2,7 +2,8 @@
   "security": {
     "allowChildProcess": [
       "src/checks/github.ts",
-      "src/selfUpdate.ts"
+      "src/selfUpdate.ts",
+      "src/scanAccounting.ts"
     ],
     "ignorePromptInjectionPaths": [
       "src/analyzer/promptInjection.ts",

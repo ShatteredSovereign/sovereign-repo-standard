@@ -6,26 +6,42 @@
  */
 
 import { scanRepoSecurity } from "../analyzer/securityScan.js";
-import type { CheckResult, SecurityConfig, SecurityFinding } from "../types.js";
+import type { CheckResult, SecurityConfig, SecurityFinding, StageScanAccounting } from "../types.js";
 import type { CheckContext } from "./docs.js";
 
+/** Output of running deterministic zero-LLM security checks with file accounting. */
+export interface SecurityCheckOutput {
+  readonly checks: CheckResult[];
+  readonly accounting: StageScanAccounting & { readonly skippedIgnored: number };
+}
+
 /** Run all deterministic zero-LLM security checks across the repository. */
-export function runSecurityChecks(ctx: CheckContext, config: SecurityConfig): CheckResult[] {
+export function runSecurityChecks(ctx: CheckContext, config: SecurityConfig): SecurityCheckOutput {
   const result = scanRepoSecurity(ctx.rootDir, ctx.files, {
     maxFileBytes: ctx.maxFileBytes,
     config,
   });
 
-  return [
-    buildInvisibleUnicodeCheck(result.invisibleUnicodeFindings, result.filesScanned),
-    buildPromptInjectionCheck(result.promptInjectionFindings, result.filesScanned),
-    buildSabotageCheck(result.sabotageFindings),
-  ];
+  return {
+    checks: [
+      buildInvisibleUnicodeCheck(result.invisibleUnicodeFindings, result.filesScanned, result.filesCandidate),
+      buildPromptInjectionCheck(result.promptInjectionFindings, result.filesScanned, result.filesCandidate),
+      buildSabotageCheck(result.sabotageFindings),
+    ],
+    accounting: {
+      candidates: result.filesCandidate,
+      checked: result.filesScanned,
+      skippedIgnored: result.skippedIgnored,
+      unreadable: result.unreadableFiles,
+      truncated: result.truncatedFiles,
+    },
+  };
 }
 
 function buildInvisibleUnicodeCheck(
   findings: readonly SecurityFinding[],
   filesScanned: number,
+  filesCandidate: number,
 ): CheckResult {
   if (findings.length === 0) {
     return {
@@ -33,7 +49,7 @@ function buildInvisibleUnicodeCheck(
       category: "security",
       status: "pass",
       severity: "info",
-      message: `No Trojan Source bidi overrides, Unicode tag-block chars, or invisible zero-width chars across ${String(filesScanned)} files.`,
+      message: `No Trojan Source bidi overrides, Unicode tag-block chars, or invisible zero-width chars across ${String(filesScanned)} of ${String(filesCandidate)} candidate file(s).`,
     };
   }
   const sample = formatFindingsSample(findings);
@@ -51,6 +67,7 @@ function buildInvisibleUnicodeCheck(
 function buildPromptInjectionCheck(
   findings: readonly SecurityFinding[],
   filesScanned: number,
+  filesCandidate: number,
 ): CheckResult {
   if (findings.length === 0) {
     return {
@@ -58,7 +75,7 @@ function buildPromptInjectionCheck(
       category: "security",
       status: "pass",
       severity: "info",
-      message: `No prompt-injection or AI-reviewer hijack patterns detected across ${String(filesScanned)} files.`,
+      message: `No prompt-injection or AI-reviewer hijack patterns detected across ${String(filesScanned)} of ${String(filesCandidate)} candidate file(s).`,
     };
   }
   const sample = formatFindingsSample(findings);
