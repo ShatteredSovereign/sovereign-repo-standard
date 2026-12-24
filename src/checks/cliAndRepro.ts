@@ -21,6 +21,8 @@ export function runCliAndReproChecks(
   return results;
 }
 
+const REQUIRED_CLI_MARKERS = ["--json", "check-update", "feedback"] as const;
+
 function checkCliHygiene(ctx: CheckContext, pkg: ParsedPackageJson | null): CheckResult {
   if (!pkg || pkg.bin === undefined || pkg.bin === null) {
     return {
@@ -31,19 +33,8 @@ function checkCliHygiene(ctx: CheckContext, pkg: ParsedPackageJson | null): Chec
       message: "Package declares no bin entry (library-only package); CLI checks skipped.",
     };
   }
-
-  const srcFiles = ctx.files.filter((f) => f.startsWith("src/") && (f.endsWith(".ts") || f.endsWith(".js")));
-  let combined = "";
-  for (const file of srcFiles.slice(0, 40)) {
-    const read = readRepoFileBounded(ctx.rootDir, file, 64 * 1024);
-    if (read.content) combined += "\n" + read.content;
-  }
-
-  const missing: string[] = [];
-  if (!combined.includes("--json")) missing.push("--json");
-  if (!combined.includes("check-update")) missing.push("check-update");
-  if (!combined.includes("feedback")) missing.push("feedback");
-
+  const combined = readCliSourceSample(ctx);
+  const missing = REQUIRED_CLI_MARKERS.filter((m) => !combined.includes(m));
   if (missing.length > 0) {
     return {
       id: "cli.ux-standard",
@@ -63,6 +54,16 @@ function checkCliHygiene(ctx: CheckContext, pkg: ParsedPackageJson | null): Chec
     path: "src/",
     message: "CLI package includes --json, manual check-update, and feedback support.",
   };
+}
+
+function readCliSourceSample(ctx: CheckContext): string {
+  const srcFiles = ctx.files.filter((f) => /^src\/.*\.[jt]s$/.test(f)).slice(0, 40);
+  let combined = "";
+  for (const file of srcFiles) {
+    const read = readRepoFileBounded(ctx.rootDir, file, 64 * 1024);
+    if (read.content) combined += "\n" + read.content;
+  }
+  return combined;
 }
 
 function checkReproducibility(ctx: CheckContext, pkg: ParsedPackageJson | null): CheckResult {

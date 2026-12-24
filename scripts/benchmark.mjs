@@ -21,7 +21,7 @@ function createSyntheticRepo(baseDir, fileCount, hostile) {
         engines: { node: ">=22.12.0" },
         files: ["dist", "README.md", "LICENSE"],
         exports: { ".": "./dist/index.js" },
-        scripts: { build: "tsc", test: "vitest run", verify: "npm test" },
+        scripts: { build: "tsc", lint: "eslint . --max-warnings 0", test: "vitest run", "test:coverage": "vitest run --coverage", smoke: "node scripts/smoke.mjs", verify: "npm test" },
         repository: { type: "git", url: "https://github.com/ExampleOrg/bench-repo.git" },
       },
       null,
@@ -34,11 +34,17 @@ function createSyntheticRepo(baseDir, fileCount, hostile) {
   );
   scaffoldRepo(baseDir, { owner: "ExampleOrg", name: path.basename(baseDir) });
   fs.writeFileSync(path.join(baseDir, "test", "basic.stress.test.ts"), "export {};\n");
+  fs.writeFileSync(path.join(baseDir, "test", "redteam.test.ts"), "export {};\n");
+  fs.writeFileSync(path.join(baseDir, "tsconfig.json"), JSON.stringify({ compilerOptions: { strict: true } }));
+  fs.mkdirSync(path.join(baseDir, "scripts"), { recursive: true });
+  fs.writeFileSync(path.join(baseDir, "scripts", "benchmark.mjs"), "console.log('1 ms, 0 crashes');\n");
+  fs.mkdirSync(path.join(baseDir, "docs"), { recursive: true });
+  fs.writeFileSync(path.join(baseDir, "docs", "BENCHMARK.md"), "# Bench\n\n| Scenario | ms |\n| --- | --- |\n| Synthetic | 1.0 ms (0 crashes) |\n");
 
   for (let i = 0; i < fileCount; i += 1) {
     const sub = path.join(baseDir, "src", `mod-${String(i % 20)}`);
     fs.mkdirSync(sub, { recursive: true });
-    fs.writeFileSync(path.join(sub, `file-${String(i)}.ts`), `export const v${String(i)} = ${String(i)};\n`);
+    fs.writeFileSync(path.join(sub, `file-${String(i)}.ts`), `export function calc${String(i)}(x: number): number { return x > 0 ? x + ${String(i)} : ${String(i)}; }\n`);
   }
 
   if (hostile) {

@@ -19,6 +19,7 @@ import { hintForUnknownCommand, hintForUnsupportedTargetPath } from "./crossHint
 import { buildFeedbackDraft, REPO_URL } from "./feedback.js";
 import { formatReport } from "./format.js";
 import type { ReportFormat } from "./format.js";
+import { handlePrGateCommand, handleRatchetCommand } from "./cliCommands.js";
 import { scaffoldRepo } from "./scaffold.js";
 import type { FeedbackType, GhCommandRunner } from "./types.js";
 
@@ -34,6 +35,9 @@ export interface CliIo {
 }
 
 /** Return true only when interactive human output is appropriate. */
+const HELP_FLAGS = new Set(["--help", "-h"]);
+const VERSION_FLAGS = new Set(["--version", "-v"]);
+
 export function showInteractiveFooter(io: CliIo): boolean {
   return io.isInteractive && !io.isCi;
 }
@@ -45,7 +49,9 @@ export function renderUsage(version: string, interactiveFooter: boolean): string
     "",
     "Usage:",
     "  sovereign-repo-standard audit [dir] [--json] [--format text|json|markdown] [--strict] [--fix] [--dry-run] [--github] [--repo owner/name]",
-    "  sovereign-repo-standard init [dir] [--owner <org>] [--name <repo>] [--force] [--dry-run] [--json]",
+    "  sovereign-repo-standard pr-gate [dir] [--strict] [--json]",
+    "  sovereign-repo-standard ratchet init [dir] [--force] [--dry-run] [--json]",
+    "  sovereign-repo-standard init [dir] [--owner <org>] [--name <repo>] [--pr-gate] [--force] [--dry-run] [--json]",
     "  sovereign-repo-standard checklist [--json]",
     "  sovereign-repo-standard check-update [--json]",
     "  sovereign-repo-standard feedback [--type bug|feature] [--title <text>] [--summary <text>] [--json]",
@@ -67,37 +73,40 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
   const version = io.version ?? TOOL_VERSION;
   const [command, ...rest] = argv;
 
-  if (command === undefined || command === "--help" || command === "-h") {
+  if (command === undefined || HELP_FLAGS.has(command)) {
     io.stdout(renderUsage(version, showInteractiveFooter(io)));
     return 0;
   }
-  if (command === "--version" || command === "-v") {
+  if (VERSION_FLAGS.has(command)) {
     io.stdout(version + "\n");
     return 0;
   }
-  if (command === "audit") {
-    return handleAudit(rest, io, version);
-  }
-  if (command === "init") {
-    return handleInit(rest, io);
-  }
-  if (command === "checklist") {
-    return handleChecklist(rest, io);
-  }
-  if (command === "check-update") {
-    return handleCheckUpdate(rest, io, version);
-  }
-  if (command === "feedback") {
-    return handleFeedback(rest, io, version);
+
+  const handler = getCommandHandler(command);
+  if (handler !== null) {
+    return handler(rest, io, version);
   }
 
   io.stderr(`Unknown command: ${command}\n`);
   const hint = hintForUnknownCommand(command);
-  if (hint !== null) {
-    io.stderr(hint + "\n");
-  }
+  if (hint !== null) io.stderr(hint + "\n");
   io.stderr("Run `sovereign-repo-standard --help` for usage.\n");
   return 2;
+}
+
+type CommandHandler = (args: readonly string[], io: CliIo, version: string) => Promise<number> | number;
+
+function getCommandHandler(command: string): CommandHandler | null {
+  const table: Record<string, CommandHandler> = {
+    audit: handleAudit,
+    "pr-gate": handlePrGateCommand,
+    ratchet: handleRatchetCommand,
+    init: (args, io) => handleInit(args, io),
+    checklist: (args, io) => handleChecklist(args, io),
+    "check-update": handleCheckUpdate,
+    feedback: handleFeedback,
+  };
+  return table[command] ?? null;
 }
 
 async function handleAudit(args: readonly string[], io: CliIo, version: string): Promise<number> {
@@ -110,36 +119,37 @@ async function handleAudit(args: readonly string[], io: CliIo, version: string):
     io.stdout(renderUsage(version, showInteractiveFooter(io)));
     return 0;
   }
-
   const targetDir = parsed.positionals[0] ?? ".";
-  if (!checkTargetOrPrintError(targetDir, io)) {
-    return 2;
-  }
-
+  if (!checkTargetOrPrintError(targetDir, io)) return 2;
   const format = resolveReportFormat(parsed);
   if (format === null) {
     io.stderr("Unsupported --format value (expected text, json, or markdown)\n");
     return 2;
   }
-  const fix = parsed.flags.has("--fix");
-  const dryRun = parsed.flags.has("--dry-run");
-  const strict = parsed.flags.has("--strict");
-  const github = parsed.flags.has("--github");
-  const repoSlug = parsed.values.get("--repo");
+  return executeAudit({ targetDir, format, parsed, io, version });
+}
 
-  if (fix) {
-    scaffoldRepo(targetDir, { dryRun });
+interface AuditExecInput {
+  readonly targetDir: string;
+  readonly format: ReportFormat;
+  readonly parsed: ParsedArgs;
+  readonly io: CliIo;
+  readonly version: string;
+}
+
+async function executeAudit(inp: AuditExecInput): Promise<number> {
+  if (inp.parsed.flags.has("--fix")) {
+    scaffoldRepo(inp.targetDir, { dryRun: inp.parsed.flags.has("--dry-run") });
   }
-
-  const report = await auditRepo(targetDir, {
-    strict,
-    github,
-    toolVersion: version,
+  const repoSlug = inp.parsed.values.get("--repo");
+  const report = await auditRepo(inp.targetDir, {
+    strict: inp.parsed.flags.has("--strict"),
+    github: inp.parsed.flags.has("--github"),
+    toolVersion: inp.version,
     ...(repoSlug !== undefined ? { repoSlug } : {}),
-    ...(io.ghRunner !== undefined ? { ghRunner: io.ghRunner } : {}),
+    ...(inp.io.ghRunner !== undefined ? { ghRunner: inp.io.ghRunner } : {}),
   });
-
-  io.stdout(formatReport(report, format));
+  inp.io.stdout(formatReport(report, inp.format));
   return report.passed ? 0 : 1;
 }
 
@@ -150,43 +160,41 @@ function handleInit(args: readonly string[], io: CliIo): number {
     return 2;
   }
   const targetDir = parsed.positionals[0] ?? ".";
-  const validationErr = validateTargetDir(targetDir);
-  if (validationErr !== null) {
-    io.stderr(validationErr.message + "\n");
-    if (validationErr.hint !== null) {
-      io.stderr(validationErr.hint + "\n");
-    }
-    return 2;
-  }
+  if (!checkTargetOrPrintError(targetDir, io)) return 2;
+  const result = scaffoldRepo(targetDir, buildScaffoldOpts(parsed));
+  printScaffoldOutput(result, parsed.flags.has("--json"), io);
+  return 0;
+}
 
+function buildScaffoldOpts(parsed: ParsedArgs): {
+  readonly force: boolean;
+  readonly dryRun: boolean;
+  readonly prGate: boolean;
+  readonly owner?: string;
+  readonly name?: string;
+  readonly author?: string;
+} {
   const owner = parsed.values.get("--owner");
   const name = parsed.values.get("--name");
   const author = parsed.values.get("--author");
-  const force = parsed.flags.has("--force");
-  const dryRun = parsed.flags.has("--dry-run");
-  const json = parsed.flags.has("--json");
-
-  const result = scaffoldRepo(targetDir, {
-    force,
-    dryRun,
+  return {
+    force: parsed.flags.has("--force"),
+    dryRun: parsed.flags.has("--dry-run"),
+    prGate: parsed.flags.has("--pr-gate"),
     ...(owner !== undefined ? { owner } : {}),
     ...(name !== undefined ? { name } : {}),
     ...(author !== undefined ? { author } : {}),
-  });
+  };
+}
 
+function printScaffoldOutput(result: ReturnType<typeof scaffoldRepo>, json: boolean, io: CliIo): void {
   if (json) {
     io.stdout(JSON.stringify(result, null, 2) + "\n");
-    return 0;
+    return;
   }
-
   const header = result.dryRun ? "Scaffold plan (dry-run):" : "Scaffold complete:";
-  const lines = [header];
-  for (const act of result.actions) {
-    const suffix = act.reason ? ` (${act.reason})` : "";
-    lines.push(`  [${act.action}] ${act.path}${suffix}`);
-  }
+  const lines = [header, ...result.actions.map((a) => `  [${a.action}] ${a.path}${a.reason ? ` (${a.reason})` : ""}`)];
   io.stdout(lines.join("\n") + "\n");
-  return 0;
 }
 
 function handleChecklist(args: readonly string[], io: CliIo): number {
@@ -241,37 +249,37 @@ function handleFeedback(args: readonly string[], io: CliIo, version: string): nu
     io.stderr(`Invalid --type value: ${rawType} (expected bug or feature)\n`);
     return 2;
   }
-  const type: FeedbackType = rawType;
-  const title = parsed.values.get("--title") ?? (type === "bug" ? "Bug report" : "Feature request");
-  const summary = parsed.values.get("--summary") ?? "";
+  const draft = buildFeedbackFromParsed(rawType, parsed, version);
+  printFeedbackOutput(draft, parsed.flags.has("--json"), io);
+  return 0;
+}
+
+function buildFeedbackFromParsed(type: FeedbackType, parsed: ParsedArgs, version: string): ReturnType<typeof buildFeedbackDraft> {
   const expected = parsed.values.get("--expected");
   const reproduce = parsed.values.get("--reproduce");
   const logs = parsed.values.get("--logs");
-
-  const draft = buildFeedbackDraft({
+  return buildFeedbackDraft({
     type,
-    title,
-    summary,
+    title: parsed.values.get("--title") ?? (type === "bug" ? "Bug report" : "Feature request"),
+    summary: parsed.values.get("--summary") ?? "",
     version,
     ...(expected !== undefined ? { expected } : {}),
     ...(reproduce !== undefined ? { reproduce } : {}),
     ...(logs !== undefined ? { logs } : {}),
   });
+}
 
-  if (parsed.flags.has("--json")) {
+function printFeedbackOutput(draft: ReturnType<typeof buildFeedbackDraft>, json: boolean, io: CliIo): void {
+  if (json) {
     io.stdout(JSON.stringify(draft, null, 2) + "\n");
-    return 0;
+    return;
   }
-
   const lines = [
     `Feedback draft ready (${draft.template}, ${String(draft.redactedCount)} sensitive item(s) redacted):`,
     `Issue URL: ${draft.url}`,
+    ...(showInteractiveFooter(io) ? [`Star on GitHub: ${REPO_URL}`] : []),
   ];
-  if (showInteractiveFooter(io)) {
-    lines.push(`Star on GitHub: ${REPO_URL}`);
-  }
   io.stdout(lines.join("\n") + "\n");
-  return 0;
 }
 
 function validateTargetDir(targetDir: string): { readonly message: string; readonly hint: string | null } | null {
@@ -300,20 +308,23 @@ function parseFlags(args: readonly string[], valueFlags: ReadonlySet<string>): P
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     if (arg === undefined) continue;
-    if (valueFlags.has(arg)) {
-      const next = args[i + 1];
-      if (next === undefined || next.startsWith("--")) {
-        return { flags, values, positionals, error: `Missing value for ${arg}` };
-      }
-      values.set(arg, next);
-      i += 1;
-    } else if (arg.startsWith("-")) {
-      flags.add(arg);
-    } else {
-      positionals.push(arg);
+    if (!valueFlags.has(arg)) {
+      classifySimpleArg(arg, flags, positionals);
+      continue;
     }
+    const next = args[i + 1];
+    if (next === undefined || next.startsWith("--")) {
+      return { flags, values, positionals, error: `Missing value for ${arg}` };
+    }
+    values.set(arg, next);
+    i += 1;
   }
   return { flags, values, positionals };
+}
+
+function classifySimpleArg(arg: string, flags: Set<string>, positionals: string[]): void {
+  if (arg.startsWith("-")) flags.add(arg);
+  else positionals.push(arg);
 }
 
 function resolveReportFormat(parsed: ParsedArgs): ReportFormat | null {

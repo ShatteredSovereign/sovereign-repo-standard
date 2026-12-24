@@ -34,13 +34,19 @@ describe("stress tests (large repos, huge malformed files, concurrency)", () => 
         engines: { node: ">=22.12.0" },
         files: ["dist"],
         exports: { ".": "./dist/index.js" },
-        scripts: { build: "tsc", test: "vitest", verify: "npm test" },
+        scripts: { build: "tsc", lint: "eslint . --max-warnings 0", test: "vitest run", "test:coverage": "vitest run --coverage", smoke: "node scripts/smoke.mjs", verify: "npm test" },
         repository: "StressOrg/big-repo",
       }),
     );
     fs.writeFileSync(path.join(dir, "README.md"), "# Big Repo\n\n## Install\n\nRun npm i.\n\n## Usage\n\nLarge synthetic stress fixture.\n");
     fs.mkdirSync(path.join(dir, "test"), { recursive: true });
     fs.writeFileSync(path.join(dir, "test", "scale.stress.test.ts"), "export {};\n");
+    fs.writeFileSync(path.join(dir, "tsconfig.json"), JSON.stringify({ compilerOptions: { strict: true } }));
+    fs.writeFileSync(path.join(dir, "test", "redteam.test.ts"), "export {};\n");
+    fs.mkdirSync(path.join(dir, "scripts"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "scripts", "benchmark.mjs"), "console.log('10 ms, 0 crashes');\n");
+    fs.mkdirSync(path.join(dir, "docs"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "docs", "BENCHMARK.md"), "# Benchmark\n\n| Scenario | ms |\n| --- | --- |\n| Synthetic | 12.4 ms (0 crashes) |\n");
 
     for (let i = 0; i < 1200; i += 1) {
       const sub = path.join(dir, "src", `pkg-${String(i % 25)}`);

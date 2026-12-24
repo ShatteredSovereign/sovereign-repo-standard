@@ -4,7 +4,7 @@
 [![CI](https://github.com/ShatteredSovereign/sovereign-repo-standard/actions/workflows/ci.yml/badge.svg)](https://github.com/ShatteredSovereign/sovereign-repo-standard/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Dependency-free TypeScript CLI and library that encodes, audits, and scaffolds repositories against a senior-grade open-source release standard.
+Dependency-free TypeScript CLI and library that audits repositories for senior-grade architecture, complexity, code-ratchet regressions, verification proof, and release hygiene, with one-command scaffolding and a fork-safe PR gate.
 
 Built as the shared quality baseline behind the Sovereign public repository suite: zero runtime dependencies, deterministic JSON output, symlink-safe filesystem inspection, OIDC Trusted Publishing checks, and one-command scaffolding for missing repository standards.
 
@@ -52,6 +52,15 @@ sovereign-repo-standard audit . --json
 # Strict mode (warnings also fail with exit code 1)
 sovereign-repo-standard audit . --strict
 
+# GitHub PR-gate Markdown summary (score, complexity hotspots, ratchet deltas)
+sovereign-repo-standard pr-gate . --strict
+
+# Lock current architecture & complexity metrics into .sovereign-ratchet.json
+sovereign-repo-standard ratchet init .
+
+# Scaffold missing standard files plus a fork-safe read-only PR-gate workflow
+sovereign-repo-standard init . --owner YourOrg --pr-gate
+
 # Scaffold missing standard files (preview first with --dry-run)
 sovereign-repo-standard init . --owner YourOrg --dry-run
 sovereign-repo-standard init . --owner YourOrg
@@ -93,6 +102,14 @@ if (!report.passed) {
 
 ## What It Audits
 
+- **Architecture & Complexity (`src/`)**: pure TypeScript tokenizer, structural metrics, and local import-graph analyzer (zero runtime dependencies):
+  - File LOC (warn > 300, fail > 450), function LOC (warn > 50, fail > 80), parameters (warn > 4, fail > 6), max nesting depth (warn > 3, fail > 4).
+  - Cyclomatic complexity (warn > 8, fail > 12) and Sonar-style nesting-weighted cognitive complexity (warn > 8, fail > 12) with per-file aggregate scores and hotspot tables.
+  - Deterministic DFS circular-import detection, module fan-out coupling (warn > 10, fail > 16), and layer boundaries (library modules cannot import `cli`/`bin` or call `process.exit()`).
+  - Thresholds are configurable in `sovereign-standard.json`.
+- **Code Safety & Hygiene**: unannotated empty `catch {}` blocks, explicit `: any` / `as any`, `tsconfig.json` `"strict": true`, and ESLint `--max-warnings 0`.
+- **Verification & Ratchet**: `test:coverage` script, per-file line coverage floor when coverage JSON is present (warn < 70%, fail < 50%), red-team/hostile-input tests, reproducible `scripts/benchmark.*` + `docs/BENCHMARK.md` evidence, live `smoke` play-test script, and `.sovereign-ratchet.json` no-regression checks.
+
 - **Docs & Issue Templates**: `README.md` (usage/install presence), `LICENSE`, `SECURITY.md` (private vulnerability reporting), `CONTRIBUTING.md`, `CHANGELOG.md`, `.github/ISSUE_TEMPLATE/{bug_report,feature_request,config}.yml`.
 - **`package.json` Hygiene**: metadata, `engines.node`, `files` allowlist, `exports`, verification scripts, lean runtime dependency count, and zero `preinstall`/`install`/`postinstall` hooks.
 - **CI & OIDC Workflows**: cross-platform `ci.yml`, OIDC Trusted Publishing (`id-token: write`, no legacy `NPM_TOKEN`), explicit `permissions:`, deterministic `npm ci`, pinned GitHub Actions (no `@main`/`@latest`), and inline secret literal detection.
@@ -113,6 +130,7 @@ See [docs/BENCHMARK.md](docs/BENCHMARK.md) for measured timings, peak memory, an
 
 - **Not a git-history secret scanner**: `workflows.no-leaked-secrets` checks workflow YAML files for obvious hardcoded token prefixes, not full repository history or entropy scanning. Use [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) for secret scanning and pre-commit guardrails.
 - **Static YAML & source heuristics**: workflow and CLI checks intentionally avoid executing untrusted repository code or heavy YAML/AST parsers so auditing untrusted repos stays fast, dependency-free, and safe against ReDoS. Unusual YAML anchors or dynamically constructed CLI flags may require manual review.
+- **Deterministic static analysis, not semantic design review**: structural complexity, import graphs, and hygiene rules catch god files, bloated functions, cycles, and regressions deterministically without an LLM, but judging whether a domain abstraction is the right design still requires human or semantic review.
 - **Zero-network by default**: `audit` and `init` never make network calls unless `--github` is explicitly passed; `check-update` only runs when manually invoked.
 
 ## Star & Feedback

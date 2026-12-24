@@ -58,8 +58,15 @@ try {
   cmd("sovereign-repo-standard audit .");
   const self = run(["audit", "."]);
   const selfLines = self.stdout.trimEnd().split("\n");
-  out(selfLines.slice(0, 2).join("\n"));
-  console.log(`  ... ${selfLines.filter((l) => l.startsWith("[PASS]")).length} checks listed, exit ${self.code}`);
+  out(selfLines.slice(0, 3).join("\n"));
+  console.log(`  ... ${selfLines.filter((l) => l.startsWith("[PASS]")).length} checks passed (architecture, complexity, hygiene, verification, CI/OIDC), exit ${self.code}`);
+
+  console.log("\nPR Gate  scannable Markdown summary with complexity hotspots for GitHub PRs");
+  cmd("sovereign-repo-standard pr-gate . --strict");
+  const prGate = run(["pr-gate", ".", "--strict"]);
+  const prLines = prGate.stdout.trimEnd().split("\n");
+  const archIdx = prLines.findIndex((l) => l.startsWith("## Architecture"));
+  if (archIdx >= 0) out(prLines.slice(archIdx, archIdx + 10).join("\n"));
 
   const minimal = path.join(work, "minimal-app");
   fs.mkdirSync(minimal);

@@ -33,115 +33,73 @@ export interface PackageAuditOutput {
 
 /** Parse package.json safely and run all package hygiene checks. */
 export function runPackageJsonChecks(ctx: CheckContext): PackageAuditOutput {
+  const loaded = loadParsedPackageJson(ctx);
+  if (loaded.error !== undefined) {
+    return { pkg: null, checks: [loaded.error] };
+  }
+  const pkg = loaded.pkg;
+  return {
+    pkg,
+    checks: [
+      checkMetadata(pkg),
+      checkEngines(pkg),
+      checkFilesAllowlist(pkg),
+      checkExports(pkg),
+      checkNoInstallSpam(pkg),
+      checkScripts(pkg),
+      checkRuntimeDeps(pkg),
+    ],
+  };
+}
+
+function loadParsedPackageJson(
+  ctx: CheckContext,
+): { readonly pkg: ParsedPackageJson; readonly error?: undefined } | { readonly pkg?: undefined; readonly error: CheckResult } {
   const read = readRepoFileBounded(ctx.rootDir, "package.json", ctx.maxFileBytes);
   if (!read.exists || read.content === null) {
-    return {
-      pkg: null,
-      checks: [
-        {
-          id: "package.exists",
-          category: "package",
-          status: "fail",
-          severity: "error",
-          path: "package.json",
-          message: "Missing package.json at repository root.",
-          remediation: "Initialize a valid package.json with engines, files, exports, and repository metadata.",
-        },
-      ],
-    };
+    return { error: pkgFail("package.exists", "Missing package.json at repository root.", "Initialize a valid package.json with engines, files, exports, and repository metadata.") };
   }
-
-  let parsed: unknown;
   try {
-    parsed = JSON.parse(read.content);
+    const parsed: unknown = JSON.parse(read.content);
+    if (!isPlainObject(parsed)) {
+      return { error: pkgFail("package.valid-json", "package.json must be a JSON object.", "Replace package.json with a valid JSON object.") };
+    }
+    return { pkg: toParsedPackage(parsed) };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Invalid JSON";
-    return {
-      pkg: null,
-      checks: [
-        {
-          id: "package.valid-json",
-          category: "package",
-          status: "fail",
-          severity: "error",
-          path: "package.json",
-          message: `Malformed package.json: ${msg}`,
-          remediation: "Fix JSON syntax errors in package.json.",
-        },
-      ],
-    };
+    return { error: pkgFail("package.valid-json", `Malformed package.json: ${msg}`, "Fix JSON syntax errors in package.json.") };
   }
-
-  if (!isPlainObject(parsed)) {
-    return {
-      pkg: null,
-      checks: [
-        {
-          id: "package.valid-json",
-          category: "package",
-          status: "fail",
-          severity: "error",
-          path: "package.json",
-          message: "package.json root value must be a JSON object.",
-          remediation: "Ensure package.json contains a top-level JSON object.",
-        },
-      ],
-    };
-  }
-
-  const pkg = toParsedPackage(parsed);
-  const checks: CheckResult[] = [
-    checkMetadata(pkg),
-    checkEngines(pkg),
-    checkFilesAllowlist(pkg),
-    checkExports(pkg),
-    checkNoInstallSpam(pkg),
-    checkScripts(pkg),
-    checkRuntimeDeps(pkg),
-  ];
-  return { pkg, checks };
 }
 
-function isPlainObject(val: unknown): val is Record<string, unknown> {
-  return typeof val === "object" && val !== null && !Array.isArray(val);
-}
-
-function ownString(obj: Record<string, unknown>, key: string): string | undefined {
-  if (!Object.prototype.hasOwnProperty.call(obj, key)) return undefined;
-  const v = obj[key];
-  return typeof v === "string" ? v : undefined;
-}
-
-function ownObject(obj: Record<string, unknown>, key: string): Record<string, unknown> | undefined {
-  if (!Object.prototype.hasOwnProperty.call(obj, key)) return undefined;
-  const v = obj[key];
-  return isPlainObject(v) ? v : undefined;
+function pkgFail(id: string, message: string, remediation: string): CheckResult {
+  return { id, category: "package", status: "fail", severity: "error", path: "package.json", message, remediation };
 }
 
 function toParsedPackage(raw: Record<string, unknown>): ParsedPackageJson {
-  const name = ownString(raw, "name");
-  const version = ownString(raw, "version");
-  const description = ownString(raw, "description");
-  const license = ownString(raw, "license");
-  const type = ownString(raw, "type");
-  const engines = ownObject(raw, "engines");
-  const scripts = ownObject(raw, "scripts");
-  const dependencies = ownObject(raw, "dependencies");
-
   return {
-    ...(name !== undefined ? { name } : {}),
-    ...(version !== undefined ? { version } : {}),
-    ...(description !== undefined ? { description } : {}),
-    ...(license !== undefined ? { license } : {}),
-    ...(type !== undefined ? { type } : {}),
-    ...(Object.prototype.hasOwnProperty.call(raw, "exports") ? { exports: raw.exports } : {}),
-    ...(Object.prototype.hasOwnProperty.call(raw, "bin") ? { bin: raw.bin } : {}),
-    ...(Object.prototype.hasOwnProperty.call(raw, "files") ? { files: raw.files } : {}),
-    ...(engines !== undefined ? { engines } : {}),
-    ...(scripts !== undefined ? { scripts } : {}),
-    ...(dependencies !== undefined ? { dependencies } : {}),
-    ...(Object.prototype.hasOwnProperty.call(raw, "repository") ? { repository: raw.repository } : {}),
+    ...pickStr(raw, "name"),
+    ...pickStr(raw, "version"),
+    ...pickStr(raw, "description"),
+    ...pickStr(raw, "license"),
+    ...pickObj(raw, "engines"),
+    ...pickObj(raw, "scripts"),
+    ...pickObj(raw, "dependencies"),
+    ...(Array.isArray(raw["files"]) ? { files: raw["files"] } : {}),
+    ...(raw["exports"] !== undefined ? { exports: raw["exports"] } : {}),
+    ...(raw["bin"] !== undefined ? { bin: raw["bin"] } : {}),
+    ...(raw["repository"] !== undefined ? { repository: raw["repository"] } : {}),
   };
+}
+
+function pickStr<K extends string>(raw: Record<string, unknown>, key: K): Partial<Record<K, string>> {
+  return typeof raw[key] === "string" ? ({ [key]: raw[key] } as Partial<Record<K, string>>) : {};
+}
+
+function pickObj<K extends string>(
+  raw: Record<string, unknown>,
+  key: K,
+): Partial<Record<K, Record<string, unknown>>> {
+  return isPlainObject(raw[key]) ? ({ [key]: raw[key] } as Partial<Record<K, Record<string, unknown>>>) : {};
 }
 
 function checkMetadata(pkg: ParsedPackageJson): CheckResult {
@@ -342,4 +300,8 @@ export function extractRepoSlug(repository: unknown): string | null {
   if (ghMatch?.[1]) return ghMatch[1];
   const shortMatch = /^([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)$/.exec(rawUrl);
   return shortMatch?.[1] ?? null;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

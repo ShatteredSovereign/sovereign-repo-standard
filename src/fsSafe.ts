@@ -46,31 +46,23 @@ export interface BoundedReadResult {
  * Rejects null bytes, absolute escapes, ".." escapes, and symlinks pointing outside rootDir.
  */
 export function resolveContainedPath(rootDir: string, relPath: string): string | null {
-  if (relPath.includes("\0") || rootDir.includes("\0")) {
-    return null;
-  }
+  if (relPath.includes("\0") || rootDir.includes("\0")) return null;
   const canonicalRoot = safeRealpath(rootDir);
-  if (canonicalRoot === null) {
-    return null;
-  }
+  if (canonicalRoot === null) return null;
   const joined = path.resolve(canonicalRoot, relPath);
-  if (!isWithinRoot(canonicalRoot, joined)) {
-    return null;
-  }
+  if (!isWithinRoot(canonicalRoot, joined)) return null;
+  return verifyContainedTarget(canonicalRoot, joined);
+}
+
+function verifyContainedTarget(canonicalRoot: string, joined: string): string | null {
   const canonicalTarget = safeRealpath(joined);
   if (canonicalTarget !== null) {
     return isWithinRoot(canonicalRoot, canonicalTarget) ? canonicalTarget : null;
   }
-  // File may not exist yet (e.g. scaffolding). Verify nearest existing ancestor stays inside root.
   const ancestor = nearestExistingAncestor(joined, canonicalRoot);
-  if (ancestor === null) {
-    return null;
-  }
+  if (ancestor === null) return null;
   const canonicalAncestor = safeRealpath(ancestor);
-  if (canonicalAncestor === null || !isWithinRoot(canonicalRoot, canonicalAncestor)) {
-    return null;
-  }
-  return joined;
+  return canonicalAncestor !== null && isWithinRoot(canonicalRoot, canonicalAncestor) ? joined : null;
 }
 
 function isWithinRoot(canonicalRoot: string, candidate: string): boolean {
@@ -114,51 +106,50 @@ export function readRepoFileBounded(
 ): BoundedReadResult {
   const resolved = resolveContainedPath(rootDir, relPath);
   if (resolved === null) {
-    return {
-      exists: false,
-      content: null,
-      truncated: false,
-      bytesRead: 0,
-      error: "Path escapes repository root or is invalid",
-    };
+    return emptyRead(false, "Path escapes repository root or is invalid");
   }
-  let stat: fs.Stats;
-  try {
-    stat = fs.statSync(resolved);
-  } catch {
-    return { exists: false, content: null, truncated: false, bytesRead: 0 };
-  }
-  if (!stat.isFile()) {
-    return { exists: false, content: null, truncated: false, bytesRead: 0, error: "Not a regular file" };
-  }
-  const cap = Math.max(1, maxBytes);
-  const toRead = Math.min(stat.size, cap);
+  const stat = safeStatFile(resolved);
+  if (stat === null) return emptyRead(false);
+  if (!stat.isFile()) return emptyRead(false, "Not a regular file");
+  return readFdBounded(resolved, stat.size, Math.max(1, maxBytes));
+}
+
+function readFdBounded(resolved: string, fileSize: number, cap: number): BoundedReadResult {
+  const toRead = Math.min(fileSize, cap);
   let fd: number | null = null;
   try {
     fd = fs.openSync(resolved, "r");
     const buf = Buffer.allocUnsafe(toRead);
     const bytesRead = fs.readSync(fd, buf, 0, toRead, 0);
-    return {
-      exists: true,
-      content: buf.subarray(0, bytesRead).toString("utf8"),
-      truncated: stat.size > cap,
-      bytesRead,
-    };
+    return { exists: true, content: buf.subarray(0, bytesRead).toString("utf8"), truncated: fileSize > cap, bytesRead };
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Failed to read file";
-    return { exists: true, content: null, truncated: false, bytesRead: 0, error: msg };
+    return emptyRead(true, err instanceof Error ? err.message : "Failed to read file");
   } finally {
-    if (fd !== null) {
-      try {
-        fs.closeSync(fd);
-      } catch {
-        // Closing a file descriptor after read error is best-effort.
-      }
-    }
+    closeFdBestEffort(fd);
   }
 }
 
-/** Check whether a repo-relative regular file exists safely inside rootDir. */
+function closeFdBestEffort(fd: number | null): void {
+  if (fd === null) return;
+  try {
+    fs.closeSync(fd);
+  } catch {
+    // Closing a file descriptor after read error is best-effort.
+  }
+}
+
+function safeStatFile(target: string): fs.Stats | null {
+  try {
+    return fs.statSync(target);
+  } catch {
+    return null;
+  }
+}
+
+function emptyRead(exists: boolean, error?: string): BoundedReadResult {
+  return { exists, content: null, truncated: false, bytesRead: 0, ...(error !== undefined ? { error } : {}) };
+}
+
 export function repoFileExists(rootDir: string, relPath: string): boolean {
   const resolved = resolveContainedPath(rootDir, relPath);
   if (resolved === null) {
@@ -201,107 +192,89 @@ export function listRepoFilesSafe(
   if (startAbs === null) {
     return { files: [], truncated: false, skippedSymlinks: 0 };
   }
-  const maxFiles = options.maxFiles ?? DEFAULT_MAX_SCAN_FILES;
-  const maxDepth = options.maxDepth ?? DEFAULT_MAX_SCAN_DEPTH;
-  const visitedDirs = new Set<string>();
-  const files: string[] = [];
-  const state = { truncated: false, skippedSymlinks: 0 };
-
-  walkDir(canonicalRoot, startAbs, 0, maxFiles, maxDepth, visitedDirs, files, state);
-  files.sort();
-  return { files, truncated: state.truncated, skippedSymlinks: state.skippedSymlinks };
+  const walkCtx: WalkContext = {
+    canonicalRoot,
+    maxFiles: options.maxFiles ?? DEFAULT_MAX_SCAN_FILES,
+    maxDepth: options.maxDepth ?? DEFAULT_MAX_SCAN_DEPTH,
+    visitedDirs: new Set<string>(),
+    files: [],
+    truncated: false,
+    skippedSymlinks: 0,
+  };
+  walkDir(walkCtx, startAbs, 0);
+  walkCtx.files.sort();
+  return { files: walkCtx.files, truncated: walkCtx.truncated, skippedSymlinks: walkCtx.skippedSymlinks };
 }
 
-function walkDir(
-  canonicalRoot: string,
-  currentAbs: string,
-  depth: number,
-  maxFiles: number,
-  maxDepth: number,
-  visitedDirs: Set<string>,
-  files: string[],
-  state: { truncated: boolean; skippedSymlinks: number },
-): void {
-  if (depth > maxDepth || files.length >= maxFiles) {
-    if (files.length >= maxFiles) {
-      state.truncated = true;
-    }
+interface WalkContext {
+  readonly canonicalRoot: string;
+  readonly maxFiles: number;
+  readonly maxDepth: number;
+  readonly visitedDirs: Set<string>;
+  readonly files: string[];
+  truncated: boolean;
+  skippedSymlinks: number;
+}
+
+function walkDir(w: WalkContext, currentAbs: string, depth: number): void {
+  if (depth > w.maxDepth) return;
+  if (w.files.length >= w.maxFiles) {
+    w.truncated = true;
     return;
   }
   const realDir = safeRealpath(currentAbs);
-  if (realDir === null || !isWithinRoot(canonicalRoot, realDir) || visitedDirs.has(realDir)) {
-    return;
-  }
-  visitedDirs.add(realDir);
-
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(realDir, { withFileTypes: true });
-  } catch {
-    return;
-  }
-
+  if (realDir === null || !isWithinRoot(w.canonicalRoot, realDir) || w.visitedDirs.has(realDir)) return;
+  w.visitedDirs.add(realDir);
+  const entries = readDirSorted(realDir);
   for (const entry of entries) {
-    if (files.length >= maxFiles) {
-      state.truncated = true;
+    if (w.files.length >= w.maxFiles) {
+      w.truncated = true;
       return;
     }
-    visitEntry(canonicalRoot, realDir, entry, depth, maxFiles, maxDepth, visitedDirs, files, state);
+    visitEntry(w, realDir, entry, depth);
   }
 }
 
-function visitEntry(
-  canonicalRoot: string,
-  realDir: string,
-  entry: fs.Dirent,
-  depth: number,
-  maxFiles: number,
-  maxDepth: number,
-  visitedDirs: Set<string>,
-  files: string[],
-  state: { truncated: boolean; skippedSymlinks: number },
-): void {
-  const childAbs = path.join(realDir, entry.name);
+function readDirSorted(realDir: string): fs.Dirent[] {
+  try {
+    return fs.readdirSync(realDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+  } catch {
+    return [];
+  }
+}
+
+function visitEntry(w: WalkContext, realDir: string, entry: fs.Dirent, depth: number): void {
+  const entryAbs = path.join(realDir, entry.name);
   if (entry.isSymbolicLink()) {
-    const targetReal = safeRealpath(childAbs);
-    if (targetReal === null || !isWithinRoot(canonicalRoot, targetReal)) {
-      state.skippedSymlinks += 1;
+    const targetReal = safeRealpath(entryAbs);
+    if (targetReal === null || !isWithinRoot(w.canonicalRoot, targetReal)) {
+      w.skippedSymlinks += 1;
       return;
     }
-    handleSafeEntry(canonicalRoot, targetReal, entry.name, depth, maxFiles, maxDepth, visitedDirs, files, state);
+    handleSafeEntry(w, targetReal, entry.name, depth);
     return;
   }
   if (entry.isDirectory()) {
-    if (!IGNORED_DIRS.has(entry.name)) {
-      walkDir(canonicalRoot, childAbs, depth + 1, maxFiles, maxDepth, visitedDirs, files, state);
-    }
-  } else if (entry.isFile()) {
-    files.push(toPosixRel(canonicalRoot, childAbs));
+    if (!IGNORED_DIRS.has(entry.name)) walkDir(w, entryAbs, depth + 1);
+    return;
+  }
+  if (entry.isFile()) {
+    w.files.push(toPosixRel(w.canonicalRoot, entryAbs));
   }
 }
 
-function handleSafeEntry(
-  canonicalRoot: string,
-  targetReal: string,
-  entryName: string,
-  depth: number,
-  maxFiles: number,
-  maxDepth: number,
-  visitedDirs: Set<string>,
-  files: string[],
-  state: { truncated: boolean; skippedSymlinks: number },
-): void {
-  try {
-    const stat = fs.statSync(targetReal);
-    if (stat.isDirectory()) {
-      if (!IGNORED_DIRS.has(entryName)) {
-        walkDir(canonicalRoot, targetReal, depth + 1, maxFiles, maxDepth, visitedDirs, files, state);
-      }
-    } else if (stat.isFile()) {
-      files.push(toPosixRel(canonicalRoot, targetReal));
-    }
-  } catch {
-    state.skippedSymlinks += 1;
+function handleSafeEntry(w: WalkContext, targetReal: string, entryName: string, depth: number): void {
+  const stat = safeStatFile(targetReal);
+  if (stat === null) {
+    w.skippedSymlinks += 1;
+    return;
+  }
+  if (stat.isDirectory()) {
+    if (!IGNORED_DIRS.has(entryName)) walkDir(w, targetReal, depth + 1);
+    return;
+  }
+  if (stat.isFile()) {
+    w.files.push(toPosixRel(w.canonicalRoot, targetReal));
   }
 }
 
