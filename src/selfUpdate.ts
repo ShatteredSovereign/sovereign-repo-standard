@@ -113,10 +113,10 @@ function modeFromNodeModules(
   exists: (p: string) => boolean,
   paths: path.PlatformPath,
 ): InstallMode {
-  const parts = realPath.split(paths.sep);
+  const parts = realPath.split(/[\\/]/);
   const idx = parts.indexOf("node_modules");
   if (idx <= 0) return "unknown";
-  const container = parts.slice(0, idx).join(paths.sep) || paths.sep;
+  const container = parts.slice(0, idx).join("/") || "/";
   if (paths.basename(container) === "lib") return "global-npm";
   return exists(paths.join(container, "package.json")) ? "local" : "global-npm";
 }
@@ -141,10 +141,15 @@ export function detectInstallMode(input: InstallDetectInput): InstallMode {
   if (!input.scriptPath) return "unknown";
   const realpath = input.realpath ?? ((p: string): string => fs.realpathSync(p));
   const exists = input.exists ?? ((p: string): boolean => fs.existsSync(p));
-  const paths = pathsFor(input.platform ?? process.platform);
+  const paths = pathsForPath(input.scriptPath);
   const real = safeRealpath(input.scriptPath, realpath);
   const normalized = normalizePath(real);
   return classifyInstallPath(normalized) ?? modeFromGlobalPrefix(normalized, input.env) ?? modeFromLocation({ real, env: input.env, exists, paths });
+}
+
+/** Pick path semantics from the path itself, so POSIX-style fixtures behave the same on Windows. */
+function pathsForPath(p: string): path.PlatformPath {
+  return p.includes("\\") || /^[a-zA-Z]:/.test(p) ? path.win32 : path.posix;
 }
 
 function pathsFor(platform: NodeJS.Platform): path.PlatformPath {
@@ -152,9 +157,9 @@ function pathsFor(platform: NodeJS.Platform): path.PlatformPath {
 }
 
 function projectRootFor(scriptPath: string, exists: (p: string) => boolean, paths: path.PlatformPath): string {
-  const parts = scriptPath.split(paths.sep);
+  const parts = scriptPath.split(/[\\/]/);
   const idx = parts.indexOf("node_modules");
-  const root = idx > 0 ? parts.slice(0, idx).join(paths.sep) || paths.sep : paths.dirname(scriptPath);
+  const root = idx > 0 ? parts.slice(0, idx).join("/") || "/" : paths.dirname(scriptPath.replace(/\\/g, "/"));
   return nearestProjectRoot(root, exists, paths) ?? root;
 }
 
