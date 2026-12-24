@@ -256,7 +256,8 @@ describe("guardrails 0.4.1 fail-closed compatibility", () => {
     expect(completeness.message).toContain("oversized");
   });
 
-  it("fails guardrails.secrets when a tracked file is unreadable", async () => {
+  // Windows does not enforce POSIX mode bits, so chmod 000 leaves the file readable there.
+  it.skipIf(process.platform === "win32")("fails guardrails.secrets when a tracked file is unreadable", async () => {
     const dir = makeRepo({ files: { "locked.txt": "nothing secret\n" } });
     const locked = path.join(dir, "locked.txt");
     fs.chmodSync(locked, 0o000);
