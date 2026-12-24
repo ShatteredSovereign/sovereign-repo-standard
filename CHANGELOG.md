@@ -2,6 +2,18 @@
 
 All notable changes to `sovereign-repo-standard` are documented here.
 
+## [0.5.0] - 2026-12-24
+
+- Composed [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) `^0.3.2` (first-party, zero dependencies) into every `audit` and `pr-gate` run through its public API, adding four checks:
+  - `guardrails.secrets` (fail): credential-shaped text in tracked files; `--staged` scans the git index.
+  - `guardrails.dead-exports` (fail): `unused` exports under `src/`, with public entry points exempt; advisory categories are reported but do not fail, matching `dead-exports --fail`.
+  - `guardrails.npm-audit` (fail on high/critical, warn when npm audit is unavailable, skip without a lockfile). Needs network access.
+  - `guardrails.ratchet` (fail on regressions against `.guardrails-baseline.json`; skip without a baseline).
+- Added `--no-guardrails` (skip the composed checks) and `--staged` to `audit` and `pr-gate`, and `guardrails` options on `auditRepo`.
+- Behavior change: repositories with leaked credential-shaped text, unused exports, high/critical npm advisories, or guardrails ratchet regressions now fail an audit that previously passed.
+- sovereign-repo-standard now has one runtime dependency, the first-party `sovereign-repo-guardrails`; the installed tree still contains no third-party packages.
+- Bumped the fallback `TOOL_VERSION` to `0.5.0`.
+
 ## [0.4.1] - 2026-12-24
 
 - Fixed four false positives discovered during the v0.4.0 fleet sweep:

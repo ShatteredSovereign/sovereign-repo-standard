@@ -4,9 +4,9 @@
 [![CI](https://github.com/ShatteredSovereign/sovereign-repo-standard/actions/workflows/ci.yml/badge.svg)](https://github.com/ShatteredSovereign/sovereign-repo-standard/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Dependency-free TypeScript CLI and library that audits repositories for senior-grade architecture, Ousterhout deep-module design, zero-LLM prompt-injection & Trojan Source security, code-ratchet regressions, verification proof, and release hygiene — with one-command scaffolding and a fork-safe PR gate.
+TypeScript CLI and library that audits repositories for senior-grade architecture, Ousterhout deep-module design, zero-LLM prompt-injection & Trojan Source security, code-ratchet regressions, verification proof, and release hygiene — with one-command scaffolding and a fork-safe PR gate.
 
-Built as the shared quality baseline behind the Sovereign public repository suite: zero runtime dependencies, deterministic JSON output, symlink-safe filesystem inspection, OIDC Trusted Publishing checks, and one-command scaffolding for missing repository standards.
+Built as the shared quality baseline behind the Sovereign public repository suite: no third-party runtime dependencies (its only runtime dependency is the first-party, zero-dependency [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails), which every audit runs under the hood), deterministic JSON output, symlink-safe filesystem inspection, OIDC Trusted Publishing checks, and one-command scaffolding for missing repository standards.
 
 ![Terminal demo: self-audit scoring 100/100, auditing a minimal repo that fails with remediation hints, scaffolding the missing standard files with init and re-auditing, neutral cross-hints that point a .pdf input to sovereign-pdf-extract and the secrets command to sovereign-repo-guardrails, the benchmark and stress report, a feedback draft with a synthetic token and home path redacted, and the unit, stress and red-team tests passing](https://raw.githubusercontent.com/ShatteredSovereign/sovereign-repo-standard/main/docs/demo.gif)
 
@@ -54,6 +54,10 @@ sovereign-repo-standard audit . --strict
 
 # GitHub PR-gate Markdown summary (score, complexity hotspots, ratchet deltas)
 sovereign-repo-standard pr-gate . --strict
+
+# Scan staged content with the composed guardrails secret scan, or skip the guardrails checks
+sovereign-repo-standard audit . --staged
+sovereign-repo-standard audit . --no-guardrails
 
 # Lock current architecture & complexity metrics into .sovereign-ratchet.json
 sovereign-repo-standard ratchet init .
@@ -119,6 +123,14 @@ if (!report.passed) {
   - Supply chain: `supply-chain.hygiene` flags phantom imports, install lifecycle scripts, and runtime dependencies above the budget (default 10).
   - Documentation: `docs.api-jsdoc` requires module headers and JSDoc on exported functions, classes, and interfaces, and flags parrot comments and stale `@param` tags. `docs.comment-hygiene` flags commented-out code, TODO/FIXME/HACK comments without an issue reference, and unexplained magic numbers.
 
+- **Composed sovereign-repo-guardrails checks (`guardrails.*`, v0.5.0)**: every `audit` and `pr-gate` run also calls the public API of [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) `^0.3.2`, so one audit catches guardrails issues too. No rule is reimplemented here; each check uses the same pass/fail rule as the guardrails CLI:
+  - `guardrails.secrets` (**fail**): credential-shaped text in git-tracked files (every file when the target is not a git work tree). Findings name file, line, and kind, never the matched text. `--staged` scans the git index instead, as a pre-commit hook would.
+  - `guardrails.dead-exports` (**fail**): exports under `src/` that nothing uses (`unused`). Public entry points (`exports`, `main`, `bin`, mapped from `dist/` to `src/`, plus `src/index.ts`, `src/bin.ts`, `src/cli.ts`) are exempt. Advisory categories (`tests-only`, `own-file-only`, `command-only`) are counted in the message but do not fail, matching `dead-exports --fail`. Skipped when there is no `src/` or no TypeScript 5/6 compiler API is resolvable.
+  - `guardrails.npm-audit` (**fail** on high or critical advisories, matching the default `--fail-on high`; **warn** when `npm audit` cannot run, for example offline; **skip** without a `package-lock.json`). This check runs `npm audit`, so it needs network access and its result depends on the npm advisory database at run time.
+  - `guardrails.ratchet` (**fail** when a smell count rises above `.guardrails-baseline.json`, or when that file is malformed; **skip** when there is no baseline).
+  - `--no-guardrails` skips all four checks (reported as `skip`). `auditRepo(dir, { guardrails: { disabled, staged, auditRunner } })` exposes the same options to library callers.
+  - sovereign-repo-guardrails 0.3.2 has no `--base` diff mode, so there is no `--base` flag to forward; `--staged` is its only change-scoped mode. guardrails stays available as a standalone fast PR/diff gate.
+
 - **Verification & Ratchet**: `test:coverage` script, per-file line coverage floor when coverage JSON is present (warn < 70%, fail < 50%), red-team/hostile-input tests, reproducible `scripts/benchmark.*` + `docs/BENCHMARK.md` evidence, live `smoke` play-test script, and `.sovereign-ratchet.json` no-regression checks.
 
 - **Docs & Issue Templates**: `README.md` (usage/install presence), `LICENSE`, `SECURITY.md` (private vulnerability reporting), `CONTRIBUTING.md`, `CHANGELOG.md`, `.github/ISSUE_TEMPLATE/{bug_report,feature_request,config}.yml`.
@@ -175,7 +187,7 @@ See [docs/BENCHMARK.md](docs/BENCHMARK.md) for measured timings, peak memory, an
 
 - The v0.4.0 checks are lexical and token-based, not type-aware. `purity.floating-promises` only sees `.then()` chains, not unawaited calls to async functions. Dead-export detection treats a name as used if the same identifier appears anywhere else, so common names can hide an unused export. Clone detection compares normalized tokens, so boilerplate under 200 tokens is intentionally ignored.
 
-- **Not a git-history secret scanner**: `workflows.no-leaked-secrets` checks workflow YAML files for obvious hardcoded token prefixes, not full repository history or entropy scanning. Use [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) for secret scanning and pre-commit guardrails.
+- **Not a git-history secret scanner**: `workflows.no-leaked-secrets` checks workflow YAML files for obvious hardcoded token prefixes, not full repository history or entropy scanning. Since v0.5.0 every audit runs the [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) secret scan (`guardrails.secrets`), which reads current files, not git history; it inherits that scanner's documented limits (for example encoded or split keys).
 - **Static YAML & source heuristics**: workflow and CLI checks intentionally avoid executing untrusted repository code or heavy YAML/AST parsers so auditing untrusted repos stays fast, dependency-free, and safe against ReDoS. Unusual YAML anchors or dynamically constructed CLI flags may require manual review.
 - **Deterministic static analysis, not full semantic review**: structural complexity, Ousterhout design heuristics, invisible-Unicode detection, and multi-signal/n-gram prompt-injection scanning block stealth attacks, slop, and sabotage deterministically without an LLM, but a polite, syntactically clean PR that subtly breaks domain logic with ordinary prose still requires tests and human/semantic review.
 - **Zero-network by default**: `audit` and `init` never make network calls unless `--github` is explicitly passed; `check-update` only runs when manually invoked.

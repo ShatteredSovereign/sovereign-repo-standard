@@ -246,6 +246,12 @@ export interface GhCommandRunner {
 /** Options controlling auditRepo behavior. */
 export interface AuditOptions {
   readonly strict?: boolean;
+  /** Composed sovereign-repo-guardrails checks: disable them, scan staged content, or inject an npm audit runner. */
+  readonly guardrails?: {
+    readonly disabled?: boolean;
+    readonly staged?: boolean;
+    readonly auditRunner?: (directory: string, production: boolean) => { readonly stdout: string; readonly error?: string };
+  };
   readonly github?: boolean;
   readonly repoSlug?: string;
   readonly maxFileBytes?: number;

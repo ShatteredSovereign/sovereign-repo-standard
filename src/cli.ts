@@ -49,8 +49,8 @@ export function renderUsage(version: string, interactiveFooter: boolean): string
     `sovereign-repo-standard ${version}: audit and scaffold repositories against a senior-grade open-source bar.`,
     "",
     "Usage:",
-    "  sovereign-repo-standard audit [dir] [--json] [--format text|json|markdown] [--strict] [--fix] [--dry-run] [--github] [--repo owner/name]",
-    "  sovereign-repo-standard pr-gate [dir] [--strict] [--json]",
+    "  sovereign-repo-standard audit [dir] [--json] [--format text|json|markdown] [--strict] [--fix] [--dry-run] [--github] [--repo owner/name] [--staged] [--no-guardrails]",
+    "  sovereign-repo-standard pr-gate [dir] [--strict] [--json] [--staged] [--no-guardrails]",
     "  sovereign-repo-standard ratchet init [dir] [--force] [--dry-run] [--json]",
     "  sovereign-repo-standard init [dir] [--owner <org>] [--name <repo>] [--pr-gate] [--force] [--dry-run] [--json]",
     "  sovereign-repo-standard checklist [--json]",
@@ -146,7 +146,7 @@ async function executeAudit(inp: AuditExecInput): Promise<number> {
   const report = await auditRepo(inp.targetDir, {
     strict: inp.parsed.flags.has("--strict"),
     github: inp.parsed.flags.has("--github"),
-    toolVersion: inp.version,
+    toolVersion: inp.version, guardrails: { disabled: inp.parsed.flags.has("--no-guardrails"), staged: inp.parsed.flags.has("--staged") },
     ...(repoSlug !== undefined ? { repoSlug } : {}),
     ...(inp.io.ghRunner !== undefined ? { ghRunner: inp.io.ghRunner } : {}),
   });
