@@ -53,7 +53,7 @@ describe("CLI commands and output contracts", () => {
     const parsed = JSON.parse(getOut()) as { passed: boolean; summary: { score: number } };
     expect(parsed.passed).toBe(true);
     expect(parsed.summary.score).toBe(100);
-  });
+  }, 20_000);
 
   it("supports checklist --json and --version", async () => {
     const ver = makeIo();

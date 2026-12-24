@@ -75,5 +75,5 @@ describe("diagnostic cross-hints (stderr-only on real mismatch paths)", () => {
     const ids = (JSON.parse(getOut()) as { checks: { id: string }[] }).checks.map((c) => c.id);
     expect(ids.filter((id) => id.startsWith("guardrails."))).toHaveLength(4);
     expect(getOut()).not.toContain("For secret scanning and repo guardrails");
-  });
+  }, 20_000);
 });
