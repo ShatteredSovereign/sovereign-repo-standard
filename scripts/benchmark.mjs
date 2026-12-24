@@ -1,0 +1,111 @@
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { performance } from "node:perf_hooks";
+import { fileURLToPath } from "node:url";
+import { auditRepo, scaffoldRepo } from "../dist/index.js";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+function createSyntheticRepo(baseDir, fileCount, hostile) {
+  fs.mkdirSync(path.join(baseDir, "src"), { recursive: true });
+  fs.mkdirSync(path.join(baseDir, "test"), { recursive: true });
+  fs.writeFileSync(
+    path.join(baseDir, "package.json"),
+    JSON.stringify(
+      {
+        name: path.basename(baseDir),
+        version: "1.0.0",
+        description: "Synthetic benchmark repository.",
+        license: "MIT",
+        engines: { node: ">=22.12.0" },
+        files: ["dist", "README.md", "LICENSE"],
+        exports: { ".": "./dist/index.js" },
+        scripts: { build: "tsc", test: "vitest run", verify: "npm test" },
+        repository: { type: "git", url: "https://github.com/ExampleOrg/bench-repo.git" },
+      },
+      null,
+      2,
+    ),
+  );
+  fs.writeFileSync(
+    path.join(baseDir, "README.md"),
+    "# Bench Repo\n\n## Install\n\nRun `npm install`.\n\n## Usage\n\nSynthetic fixture for reproducible benchmarking.\n",
+  );
+  scaffoldRepo(baseDir, { owner: "ExampleOrg", name: path.basename(baseDir) });
+  fs.writeFileSync(path.join(baseDir, "test", "basic.stress.test.ts"), "export {};\n");
+
+  for (let i = 0; i < fileCount; i += 1) {
+    const sub = path.join(baseDir, "src", `mod-${String(i % 20)}`);
+    fs.mkdirSync(sub, { recursive: true });
+    fs.writeFileSync(path.join(sub, `file-${String(i)}.ts`), `export const v${String(i)} = ${String(i)};\n`);
+  }
+
+  if (hostile) {
+    // 3 MiB YAML with comment-spoofed OIDC and long lines, plus symlink escape & loop
+    const bigLine = "a".repeat(50_000);
+    const hostileYaml = `name: Hostile\n# id-token: write\n# permissions:\non: push\njobs:\n  x:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@main\n      - run: echo "${bigLine}"\n`;
+    fs.writeFileSync(path.join(baseDir, ".github", "workflows", "hostile.yml"), hostileYaml.repeat(40));
+    try {
+      fs.symlinkSync("/etc/passwd", path.join(baseDir, "escape-link.txt"));
+      fs.symlinkSync(baseDir, path.join(baseDir, "src", "loop-dir"));
+    } catch {
+      // Symlink creation may require elevation on some Windows environments.
+    }
+  }
+}
+
+async function measure(label, fn) {
+  const startHeap = process.memoryUsage().heapUsed;
+  const t0 = performance.now();
+  const result = await fn();
+  const elapsedMs = performance.now() - t0;
+  const peakHeapMb = Math.max(startHeap, process.memoryUsage().heapUsed) / (1024 * 1024);
+  return { label, elapsedMs, peakHeapMb, result };
+}
+
+const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "srs-bench-"));
+try {
+  const smallDir = path.join(tmpRoot, "small-repo");
+  const largeDir = path.join(tmpRoot, "large-repo");
+  const hostileDir = path.join(tmpRoot, "hostile-repo");
+
+  createSyntheticRepo(smallDir, 20, false);
+  createSyntheticRepo(largeDir, 1000, false);
+  createSyntheticRepo(hostileDir, 200, true);
+
+  const runs = [
+    await measure("Self-audit (sovereign-repo-standard)", () => auditRepo(root)),
+    await measure("Small synthetic repo (20 src files)", () => auditRepo(smallDir)),
+    await measure("Large synthetic repo (1,000 src files)", () => auditRepo(largeDir)),
+    await measure("Hostile repo (2 MiB YAML, symlink escape & loop)", () => auditRepo(hostileDir)),
+    await measure("Concurrent batch (10 parallel audits)", () =>
+      Promise.all(Array.from({ length: 10 }, () => auditRepo(smallDir))),
+    ),
+  ];
+
+  const lines = [
+    "# Benchmark & Stress Report",
+    "",
+    `- **Node.js:** ${process.version}`,
+    `- **Platform:** ${process.platform} (${process.arch})`,
+    "- **Reproduce:** `npm run build && npm run benchmark`",
+    "",
+    "| Scenario | Elapsed (ms) | Heap (MiB) | Result |",
+    "| --- | ---: | ---: | --- |",
+  ];
+
+  for (const r of runs) {
+    const summary = Array.isArray(r.result)
+      ? `${r.result.length} reports, all passed=${r.result.every((x) => x.passed)}`
+      : `passed=${r.result.passed}, score=${r.result.summary.score}/100 (${r.result.summary.failed} failed)`;
+    lines.push(`| ${r.label} | ${r.elapsedMs.toFixed(2)} | ${r.peakHeapMb.toFixed(2)} | ${summary} |`);
+  }
+  lines.push("");
+
+  const outPath = path.join(root, "docs", "BENCHMARK.md");
+  fs.writeFileSync(outPath, lines.join("\n"), "utf8");
+  console.log(lines.join("\n"));
+} finally {
+  fs.rmSync(tmpRoot, { recursive: true, force: true });
+}

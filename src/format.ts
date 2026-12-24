@@ -1,0 +1,68 @@
+/**
+ * Deterministic human-readable, JSON, and Markdown formatters for audit reports.
+ *
+ * @packageDocumentation
+ */
+
+import type { AuditReport, CheckStatus } from "./types.js";
+
+/** Supported output formats for audit reports. */
+export type ReportFormat = "text" | "json" | "markdown";
+
+const STATUS_BADGE: Record<CheckStatus, string> = {
+  pass: "PASS",
+  fail: "FAIL",
+  warn: "WARN",
+  skip: "SKIP",
+};
+
+/** Format an AuditReport deterministically in text, json, or markdown. */
+export function formatReport(report: AuditReport, format: ReportFormat = "text"): string {
+  if (format === "json") {
+    return JSON.stringify(report, null, 2) + "\n";
+  }
+  if (format === "markdown") {
+    return formatMarkdown(report);
+  }
+  return formatText(report);
+}
+
+function formatText(report: AuditReport): string {
+  const lines: string[] = [];
+  const verdict = report.passed ? "PASS" : "FAIL";
+  lines.push(`sovereign-repo-standard audit: ${report.targetName} [${verdict}] (score: ${String(report.summary.score)}/100)`);
+  lines.push(
+    `Summary: ${String(report.summary.passed)} passed, ${String(report.summary.failed)} failed, ${String(report.summary.warnings)} warnings, ${String(report.summary.skipped)} skipped`,
+  );
+  lines.push("");
+
+  for (const check of report.checks) {
+    const loc = check.path ? ` (${check.path})` : "";
+    lines.push(`[${STATUS_BADGE[check.status]}] ${check.id}${loc}: ${check.message}`);
+    if ((check.status === "fail" || check.status === "warn") && check.remediation) {
+      lines.push(`       -> ${check.remediation}`);
+    }
+  }
+  return lines.join("\n") + "\n";
+}
+
+function formatMarkdown(report: AuditReport): string {
+  const lines: string[] = [];
+  lines.push(`# Repository Standard Audit: ${report.targetName}`);
+  lines.push("");
+  lines.push(
+    `- **Result:** ${report.passed ? "PASS" : "FAIL"} (${String(report.summary.score)}/100)`,
+  );
+  lines.push(
+    `- **Counts:** ${String(report.summary.passed)} passed, ${String(report.summary.failed)} failed, ${String(report.summary.warnings)} warnings, ${String(report.summary.skipped)} skipped`,
+  );
+  lines.push("");
+  lines.push("| Status | Check | Path | Message |");
+  lines.push("| --- | --- | --- | --- |");
+  for (const c of report.checks) {
+    const p = c.path ?? "-";
+    const safeMsg = c.message.replace(/\|/g, "\\|");
+    lines.push(`| ${STATUS_BADGE[c.status]} | \`${c.id}\` | \`${p}\` | ${safeMsg} |`);
+  }
+  return lines.join("\n") + "\n";
+}

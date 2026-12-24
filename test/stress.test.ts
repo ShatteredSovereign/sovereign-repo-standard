@@ -1,0 +1,81 @@
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { performance } from "node:perf_hooks";
+import { afterEach, describe, expect, it } from "vitest";
+import { auditRepo, scaffoldRepo } from "../src/index.js";
+
+const tmpDirs: string[] = [];
+
+function makeTmpDir(): string {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "srs-stress-"));
+  tmpDirs.push(d);
+  return d;
+}
+
+afterEach(() => {
+  while (tmpDirs.length > 0) {
+    const d = tmpDirs.pop();
+    if (d) fs.rmSync(d, { recursive: true, force: true });
+  }
+});
+
+describe("stress tests (large repos, huge malformed files, concurrency)", () => {
+  it("audits a 1,200-file repository well under 2 seconds without quadratic slowdown", async () => {
+    const dir = makeTmpDir();
+    scaffoldRepo(dir, { owner: "StressOrg", name: "big-repo" });
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({
+        name: "big-repo",
+        version: "1.0.0",
+        description: "Large stress fixture",
+        license: "MIT",
+        engines: { node: ">=22.12.0" },
+        files: ["dist"],
+        exports: { ".": "./dist/index.js" },
+        scripts: { build: "tsc", test: "vitest", verify: "npm test" },
+        repository: "StressOrg/big-repo",
+      }),
+    );
+    fs.writeFileSync(path.join(dir, "README.md"), "# Big Repo\n\n## Install\n\nRun npm i.\n\n## Usage\n\nLarge synthetic stress fixture.\n");
+    fs.mkdirSync(path.join(dir, "test"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "test", "scale.stress.test.ts"), "export {};\n");
+
+    for (let i = 0; i < 1200; i += 1) {
+      const sub = path.join(dir, "src", `pkg-${String(i % 25)}`);
+      fs.mkdirSync(sub, { recursive: true });
+      fs.writeFileSync(path.join(sub, `mod-${String(i)}.ts`), `export const n = ${String(i)};\n`);
+    }
+
+    const t0 = performance.now();
+    const report = await auditRepo(dir, { maxScanFiles: 2500 });
+    const elapsed = performance.now() - t0;
+
+    expect(report.passed).toBe(true);
+    expect(elapsed).toBeLessThan(2000);
+  });
+
+  it("handles a 5 MiB malformed package.json safely via bounded reads without OOM", async () => {
+    const dir = makeTmpDir();
+    const hugeMalformed = "{\"name\": \"" + "x".repeat(5 * 1024 * 1024);
+    fs.writeFileSync(path.join(dir, "package.json"), hugeMalformed);
+
+    const t0 = performance.now();
+    const report = await auditRepo(dir, { maxFileBytes: 128 * 1024 });
+    const elapsed = performance.now() - t0;
+
+    const pkgCheck = report.checks.find((c) => c.id === "package.valid-json");
+    expect(pkgCheck?.status).toBe("fail");
+    expect(elapsed).toBeLessThan(500);
+  });
+
+  it("runs 16 concurrent audits deterministically with identical JSON outputs", async () => {
+    const repoRoot = path.resolve(import.meta.dirname, "..");
+    const reports = await Promise.all(Array.from({ length: 16 }, () => auditRepo(repoRoot)));
+    const baseline = JSON.stringify(reports[0]);
+    for (const r of reports) {
+      expect(JSON.stringify(r)).toBe(baseline);
+    }
+  });
+});

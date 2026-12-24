@@ -1,0 +1,37 @@
+# Contributing
+
+## Setup
+
+```sh
+npm ci
+npm run verify
+npm run smoke
+```
+
+`verify` runs TypeScript strict typechecking, ESLint (zero warnings), Vitest with coverage thresholds, and the production build.
+
+## Module Layout
+
+| File | Responsibility |
+| --- | --- |
+| `src/index.ts` | Public library entry point. |
+| `src/types.ts` | Public TypeScript contracts. |
+| `src/fsSafe.ts` | Symlink-safe path containment, bounded file reads, cycle-safe directory walks. |
+| `src/checks/docs.ts` | README, LICENSE, SECURITY, CONTRIBUTING, CHANGELOG, and issue template checks. |
+| `src/checks/packageJson.ts` | `package.json` metadata, exports, allowlist, engines, scripts, and postinstall checks. |
+| `src/checks/workflows.ts` | CI matrix, OIDC Trusted Publishing, permissions, pinned actions, `npm ci`, and secret literal checks. |
+| `src/checks/cliAndRepro.ts` | CLI UX capabilities, tests/benchmark reproducibility, and repo hygiene checks. |
+| `src/checks/github.ts` | Optional online `--github` rulesets & security check via `gh api`. |
+| `src/audit.ts` | Deterministic audit orchestrator and scoring. |
+| `src/scaffold.ts` | Safe repository scaffolding for `init` and `audit --fix`. |
+| `src/format.ts` | Deterministic text, JSON, and Markdown formatters. |
+| `src/crossHints.ts` | Neutral stderr diagnostic cross-hints on real mismatch error paths only. |
+| `src/feedback.ts` | Secret/path redaction and pre-filled GitHub issue URL builder. |
+| `src/checkUpdate.ts` | Manual-only npm registry update check. |
+| `src/cli.ts`, `src/bin.ts` | Argument parsing, command dispatch, and executable entry point. |
+
+## Standards
+
+- Deep, cohesive modules with strict TypeScript (no `any`, explicit return types, `import type`).
+- Zero runtime dependencies.
+- Unit, integration, stress, and red-team tests for every feature and security boundary.
