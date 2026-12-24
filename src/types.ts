@@ -8,12 +8,14 @@
 export type CheckCategory =
   | "architecture"
   | "cli"
+  | "design"
   | "docs"
   | "github"
   | "hygiene"
   | "package"
   | "ratchet"
   | "reproducibility"
+  | "security"
   | "verification"
   | "workflows";
 
@@ -25,19 +27,12 @@ export type CheckSeverity = "error" | "warn" | "info";
 
 /** Result of a single audit rule. */
 export interface CheckResult {
-  /** Stable kebab-case rule identifier (e.g. "docs.security-md"). */
   readonly id: string;
-  /** Logical check group. */
   readonly category: CheckCategory;
-  /** Pass, fail, warn, or skip. */
   readonly status: CheckStatus;
-  /** Severity level when not passing. */
   readonly severity: CheckSeverity;
-  /** Short human-readable summary of what was found. */
   readonly message: string;
-  /** Repo-relative path inspected, if applicable. */
   readonly path?: string;
-  /** Actionable guidance to resolve a failure or warning. */
   readonly remediation?: string;
 }
 
@@ -59,9 +54,30 @@ export interface ArchitectureThresholds {
   readonly perFileCoverage: ThresholdPair;
 }
 
+/** Configurable thresholds for Ousterhout deep-module and anti-slop design checks. */
+export interface DesignConfig {
+  readonly minMicroFileLoc: number;
+  readonly maxMicroFiles: ThresholdPair;
+  readonly shallowExportRatio: number;
+  readonly maxShallowModules: ThresholdPair;
+  readonly maxPassthroughWrappers: ThresholdPair;
+  readonly minModulesForArchitectureDoc: number;
+}
+
+/** Configurable policy for zero-LLM security, prompt-injection, and sabotage checks. */
+export interface SecurityConfig {
+  readonly allowChildProcess: boolean | readonly string[];
+  readonly ignorePaths: readonly string[];
+  readonly ignorePromptInjectionPaths: readonly string[];
+  readonly maxEntropyBlobChars: number;
+  readonly promptInjectionThreshold: number;
+}
+
 /** Partial override shape accepted in sovereign-standard.json. */
 export interface StandardConfig {
   readonly thresholds?: Partial<ArchitectureThresholds>;
+  readonly design?: Partial<DesignConfig>;
+  readonly security?: Partial<SecurityConfig>;
 }
 
 /** Measured structural and complexity metrics for a single function. */
@@ -106,9 +122,7 @@ export interface ArchitectureSummary {
   readonly swallowedCatches: number;
   readonly explicitAny: number;
   readonly minFileCoveragePct: number | null;
-  /** Top functions ordered by cognitive then cyclomatic complexity. */
   readonly hotspots: readonly FunctionMetric[];
-  /** Per-file aggregate metrics ordered by fileCognitive descending. */
   readonly fileHotspots: readonly {
     readonly file: string;
     readonly codeLines: number;
@@ -116,6 +130,53 @@ export interface ArchitectureSummary {
     readonly maxFnCognitive: number;
     readonly fanOut: number;
   }[];
+}
+
+/** Category of a deterministic security finding. */
+export type SecurityFindingCategory = "invisible-unicode" | "prompt-injection" | "sabotage";
+
+/** Single deterministic security finding from text or repository scanning. */
+export interface SecurityFinding {
+  readonly category: SecurityFindingCategory;
+  readonly ruleId: string;
+  readonly severity: "error" | "warn";
+  readonly line: number;
+  readonly offset: number;
+  readonly signal: string;
+  readonly excerpt: string;
+  readonly file?: string;
+  readonly score?: number;
+}
+
+/** Options for scanning untrusted text (PDFs, spreadsheets, docs, comments) before LLM ingestion. */
+export interface ScanUntrustedTextOptions {
+  readonly promptInjectionThreshold?: number;
+  readonly scanPromptInjection?: boolean;
+  readonly scanInvisibleUnicode?: boolean;
+}
+
+/** Structured result returned by scanUntrustedText. */
+export interface UntrustedTextScanResult {
+  readonly safe: boolean;
+  readonly findings: readonly SecurityFinding[];
+  readonly sanitizedText: string;
+  readonly invisibleCharsRemoved: number;
+  readonly injectionScore: number;
+}
+
+/** Options for scanning a repository with scanRepoSecurity. */
+export interface SecurityScanOptions {
+  readonly maxFileBytes?: number;
+  readonly config?: Partial<SecurityConfig>;
+}
+
+/** Structured result returned by scanRepoSecurity. */
+export interface RepoSecurityScanResult {
+  readonly safe: boolean;
+  readonly filesScanned: number;
+  readonly invisibleUnicodeFindings: readonly SecurityFinding[];
+  readonly promptInjectionFindings: readonly SecurityFinding[];
+  readonly sabotageFindings: readonly SecurityFinding[];
 }
 
 /** Persisted .sovereign-ratchet.json baseline. */
@@ -156,7 +217,6 @@ export interface AuditSummary {
   readonly failed: number;
   readonly warnings: number;
   readonly skipped: number;
-  /** Percentage of non-skipped checks that passed (0-100). */
   readonly score: number;
 }
 
@@ -180,22 +240,16 @@ export interface GhCommandRunner {
 
 /** Options controlling auditRepo behavior. */
 export interface AuditOptions {
-  /** Treat warnings as failures. Defaults to false. */
   readonly strict?: boolean;
-  /** Run optional online GitHub ruleset/security checks via gh CLI. Defaults to false. */
   readonly github?: boolean;
-  /** Override owner/repo slug for GitHub checks (otherwise parsed from package.json repository). */
   readonly repoSlug?: string;
-  /** Maximum bytes read per inspected file. Defaults to 1 MiB. */
   readonly maxFileBytes?: number;
-  /** Maximum files scanned when traversing directories. Defaults to 2000. */
   readonly maxScanFiles?: number;
-  /** Tool version string stamped into reports. */
   readonly toolVersion?: string;
-  /** Injectable gh runner for testing without network access. */
   readonly ghRunner?: GhCommandRunner;
-  /** Optional inline threshold overrides (merged over defaults and sovereign-standard.json). */
   readonly thresholds?: Partial<ArchitectureThresholds>;
+  readonly design?: Partial<DesignConfig>;
+  readonly security?: Partial<SecurityConfig>;
 }
 
 /** Single file action taken (or planned) by scaffoldRepo. */
@@ -213,17 +267,11 @@ export interface ScaffoldResult {
 
 /** Options controlling scaffoldRepo / init / audit --fix. */
 export interface ScaffoldOptions {
-  /** GitHub owner or organization name (e.g. "ShatteredSovereign"). */
   readonly owner?: string;
-  /** Repository/package name override. */
   readonly name?: string;
-  /** Copyright holder for LICENSE. Defaults to owner or "Infinite Systems LLC". */
   readonly author?: string;
-  /** Overwrite existing files. Defaults to false. */
   readonly force?: boolean;
-  /** Plan actions without writing to disk. Defaults to false. */
   readonly dryRun?: boolean;
-  /** Include the fork-safe .github/workflows/pr-gate.yml workflow. Defaults to false. */
   readonly prGate?: boolean;
 }
 

@@ -4,13 +4,46 @@
  * @packageDocumentation
  */
 
-export { analyzeImportGraph, analyzeTsFile, extractRelativeImports, tokenizeTs } from "./analyzer/index.js";
-export type { AnalyzedFile, CommentSpan, ImportGraphResult, Token, TokenizeResult, TokenKind } from "./analyzer/index.js";
+export {
+  analyzeDesignFile,
+  analyzeImportGraph,
+  analyzeTsFile,
+  extractRelativeImports,
+  normalizeForInjectionScan,
+  scanInvisibleUnicode,
+  scanPromptInjectionText,
+  scanRepoSecurity,
+  scanSourceSabotage,
+  scanUntrustedText,
+  tokenizeTs,
+} from "./analyzer/index.js";
+export type {
+  AnalyzedFile,
+  ApiLeakageIssue,
+  CommentSpan,
+  DesignFileSummary,
+  ImportGraphResult,
+  InvisibleUnicodeResult,
+  PassthroughWrapper,
+  PromptInjectionScanResult,
+  SabotageScanOptions,
+  Token,
+  TokenizeResult,
+  TokenKind,
+} from "./analyzer/index.js";
 export { auditRepo, TOOL_VERSION } from "./audit.js";
 export { PUBLIC_REPO_CHECKLIST } from "./checklist.js";
 export { checkForUpdate, compareSemver } from "./checkUpdate.js";
 export type { CheckUpdateOptions, FetchLike } from "./checkUpdate.js";
-export { CONFIG_FILE_NAME, DEFAULT_THRESHOLDS, loadThresholds } from "./config.js";
+export {
+  CONFIG_FILE_NAME,
+  DEFAULT_DESIGN_CONFIG,
+  DEFAULT_SECURITY_CONFIG,
+  DEFAULT_THRESHOLDS,
+  loadStandardConfig,
+  loadThresholds,
+} from "./config.js";
+export type { ResolvedStandardConfig } from "./config.js";
 export { hintForUnknownCommand, hintForUnsupportedTargetPath } from "./crossHints.js";
 export { buildFeedbackDraft, ISSUE_TEMPLATES, redactText, REPO_URL } from "./feedback.js";
 export type { FeedbackInput, RedactionResult } from "./feedback.js";
@@ -37,6 +70,7 @@ export type {
   CheckStatus,
   CheckUpdateResult,
   ChecklistItem,
+  DesignConfig,
   FeedbackDraft,
   FeedbackType,
   FileMetricSummary,
@@ -45,9 +79,16 @@ export type {
   RatchetBaseline,
   RatchetDelta,
   RatchetEvaluation,
+  RepoSecurityScanResult,
   ScaffoldFileAction,
   ScaffoldOptions,
   ScaffoldResult,
+  ScanUntrustedTextOptions,
+  SecurityConfig,
+  SecurityFinding,
+  SecurityFindingCategory,
+  SecurityScanOptions,
   StandardConfig,
   ThresholdPair,
+  UntrustedTextScanResult,
 } from "./types.js";

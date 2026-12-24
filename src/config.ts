@@ -5,9 +5,15 @@
  */
 
 import { readRepoFileBounded } from "./fsSafe.js";
-import type { ArchitectureThresholds, ThresholdPair } from "./types.js";
+import type {
+  ArchitectureThresholds,
+  DesignConfig,
+  SecurityConfig,
+  StandardConfig,
+  ThresholdPair,
+} from "./types.js";
 
-/** Default strict senior-engineer thresholds enforced by v0.2.0. */
+/** Default strict senior-engineer thresholds enforced by v0.2.0+. */
 export const DEFAULT_THRESHOLDS: ArchitectureThresholds = {
   fileLoc: { warn: 300, fail: 450 },
   functionLoc: { warn: 50, fail: 80 },
@@ -19,8 +25,56 @@ export const DEFAULT_THRESHOLDS: ArchitectureThresholds = {
   perFileCoverage: { warn: 70, fail: 50 },
 };
 
+/** Default Ousterhout deep-module and anti-slop design thresholds. */
+export const DEFAULT_DESIGN_CONFIG: DesignConfig = {
+  minMicroFileLoc: 15,
+  maxMicroFiles: { warn: 0, fail: 2 },
+  shallowExportRatio: 0.35,
+  maxShallowModules: { warn: 0, fail: 2 },
+  maxPassthroughWrappers: { warn: 0, fail: 2 },
+  minModulesForArchitectureDoc: 6,
+};
+
+/** Default zero-LLM security, prompt-injection, and sabotage policy. */
+export const DEFAULT_SECURITY_CONFIG: SecurityConfig = {
+  allowChildProcess: false,
+  ignorePaths: [],
+  ignorePromptInjectionPaths: [],
+  maxEntropyBlobChars: 160,
+  promptInjectionThreshold: 4,
+};
+
+/** Resolved standard configuration after merging defaults, file config, and inline overrides. */
+export interface ResolvedStandardConfig {
+  readonly thresholds: ArchitectureThresholds;
+  readonly design: DesignConfig;
+  readonly security: SecurityConfig;
+}
+
 /** Config filename checked at the repository root. */
 export const CONFIG_FILE_NAME = "sovereign-standard.json";
+
+/** Load optional sovereign-standard.json and merge thresholds, design, and security policies. */
+export function loadStandardConfig(
+  rootDir: string,
+  maxFileBytes: number,
+  inlineOverrides?: StandardConfig,
+): ResolvedStandardConfig {
+  const fileConfig = readRawStandardConfig(rootDir, maxFileBytes);
+  const thresholds = mergeThresholds(
+    mergeThresholds(DEFAULT_THRESHOLDS, fileConfig?.thresholds),
+    inlineOverrides?.thresholds,
+  );
+  const design = mergeDesignConfig(
+    mergeDesignConfig(DEFAULT_DESIGN_CONFIG, fileConfig?.design),
+    inlineOverrides?.design,
+  );
+  const security = mergeSecurityConfig(
+    mergeSecurityConfig(DEFAULT_SECURITY_CONFIG, fileConfig?.security),
+    inlineOverrides?.security,
+  );
+  return { thresholds, design, security };
+}
 
 /**
  * Load optional sovereign-standard.json from rootDir and merge valid numeric overrides
@@ -31,25 +85,41 @@ export function loadThresholds(
   maxFileBytes: number,
   inlineOverrides?: Partial<ArchitectureThresholds>,
 ): ArchitectureThresholds {
-  const fileOverrides = readConfigThresholds(rootDir, maxFileBytes);
-  return mergeThresholds(mergeThresholds(DEFAULT_THRESHOLDS, fileOverrides), inlineOverrides);
+  const fileConfig = readRawStandardConfig(rootDir, maxFileBytes);
+  return mergeThresholds(
+    mergeThresholds(DEFAULT_THRESHOLDS, fileConfig?.thresholds),
+    inlineOverrides,
+  );
 }
 
-function readConfigThresholds(
+function readRawStandardConfig(
   rootDir: string,
   maxFileBytes: number,
-): Partial<ArchitectureThresholds> | undefined {
+): StandardConfig | undefined {
   const readRes = readRepoFileBounded(rootDir, CONFIG_FILE_NAME, maxFileBytes);
   if (!readRes.exists || readRes.content === null) return undefined;
+  return parseStandardConfigJson(readRes.content);
+}
+
+function parseStandardConfigJson(content: string): StandardConfig | undefined {
   try {
-    const parsed: unknown = JSON.parse(readRes.content);
-    if (!isRecord(parsed)) return undefined;
-    const raw = isRecord(parsed.thresholds) ? parsed.thresholds : parsed;
-    return extractThresholdOverrides(raw);
+    const parsed: unknown = JSON.parse(content);
+    return isRecord(parsed) ? buildStandardConfig(parsed) : undefined;
   } catch {
     // Malformed sovereign-standard.json falls back cleanly to defaults.
     return undefined;
   }
+}
+
+function buildStandardConfig(parsed: Record<string, unknown>): StandardConfig {
+  const rawThresholds = isRecord(parsed.thresholds) ? parsed.thresholds : parsed;
+  const design = isRecord(parsed.design) ? extractDesignOverrides(parsed.design) : undefined;
+  const security = isRecord(parsed.security) ? extractSecurityOverrides(parsed.security) : undefined;
+  return {
+    thresholds: extractThresholdOverrides(rawThresholds),
+    ...(design !== undefined ? { design } : {}),
+    ...(security !== undefined ? { security } : {}),
+  };
 }
 
 function extractThresholdOverrides(raw: Record<string, unknown>): Partial<ArchitectureThresholds> {
@@ -66,11 +136,39 @@ function extractThresholdOverrides(raw: Record<string, unknown>): Partial<Archit
   const out: Partial<Record<keyof ArchitectureThresholds, ThresholdPair>> = {};
   for (const key of keys) {
     const pair = parsePair(raw[key]);
-    if (pair !== undefined) {
-      out[key] = pair;
-    }
+    if (pair !== undefined) out[key] = pair;
   }
   return out;
+}
+
+function extractDesignOverrides(raw: Record<string, unknown>): Partial<DesignConfig> {
+  const out: Record<string, unknown> = {};
+  const numKeys = ["minMicroFileLoc", "shallowExportRatio", "minModulesForArchitectureDoc"] as const;
+  for (const k of numKeys) {
+    const v = parsePositiveNumber(raw[k]);
+    if (v !== undefined) out[k] = v;
+  }
+  const pairKeys = ["maxMicroFiles", "maxShallowModules", "maxPassthroughWrappers"] as const;
+  for (const k of pairKeys) {
+    const pair = parsePair(raw[k]);
+    if (pair !== undefined) out[k] = pair;
+  }
+  return out as Partial<DesignConfig>;
+}
+
+function extractSecurityOverrides(raw: Record<string, unknown>): Partial<SecurityConfig> {
+  const out: Record<string, unknown> = {};
+  const allowCp = parseAllowChildProcess(raw.allowChildProcess);
+  if (allowCp !== undefined) out.allowChildProcess = allowCp;
+  const ignorePaths = parseStringArray(raw.ignorePaths);
+  if (ignorePaths !== undefined) out.ignorePaths = ignorePaths;
+  const ignorePi = parseStringArray(raw.ignorePromptInjectionPaths);
+  if (ignorePi !== undefined) out.ignorePromptInjectionPaths = ignorePi;
+  const blobChars = parsePositiveNumber(raw.maxEntropyBlobChars);
+  if (blobChars !== undefined) out.maxEntropyBlobChars = blobChars;
+  const threshold = parsePositiveNumber(raw.promptInjectionThreshold);
+  if (threshold !== undefined) out.promptInjectionThreshold = threshold;
+  return out as Partial<SecurityConfig>;
 }
 
 function mergeThresholds(
@@ -83,6 +181,50 @@ function mergeThresholds(
     if (val !== undefined) merged[key] = val;
   }
   return merged as unknown as ArchitectureThresholds;
+}
+
+function mergeDesignConfig(base: DesignConfig, overrides?: Partial<DesignConfig>): DesignConfig {
+  if (overrides === undefined) return base;
+  return {
+    minMicroFileLoc: overrides.minMicroFileLoc ?? base.minMicroFileLoc,
+    maxMicroFiles: overrides.maxMicroFiles ?? base.maxMicroFiles,
+    shallowExportRatio: overrides.shallowExportRatio ?? base.shallowExportRatio,
+    maxShallowModules: overrides.maxShallowModules ?? base.maxShallowModules,
+    maxPassthroughWrappers: overrides.maxPassthroughWrappers ?? base.maxPassthroughWrappers,
+    minModulesForArchitectureDoc:
+      overrides.minModulesForArchitectureDoc ?? base.minModulesForArchitectureDoc,
+  };
+}
+
+function mergeSecurityConfig(
+  base: SecurityConfig,
+  overrides?: Partial<SecurityConfig>,
+): SecurityConfig {
+  if (overrides === undefined) return base;
+  return {
+    allowChildProcess: overrides.allowChildProcess ?? base.allowChildProcess,
+    ignorePaths: overrides.ignorePaths ?? base.ignorePaths,
+    ignorePromptInjectionPaths:
+      overrides.ignorePromptInjectionPaths ?? base.ignorePromptInjectionPaths,
+    maxEntropyBlobChars: overrides.maxEntropyBlobChars ?? base.maxEntropyBlobChars,
+    promptInjectionThreshold: overrides.promptInjectionThreshold ?? base.promptInjectionThreshold,
+  };
+}
+
+function parseAllowChildProcess(value: unknown): boolean | readonly string[] | undefined {
+  if (typeof value === "boolean") return value;
+  return parseStringArray(value);
+}
+
+function parseStringArray(value: unknown): readonly string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const valid = value.filter((item): item is string => typeof item === "string" && item.length > 0);
+  return valid;
+}
+
+function parsePositiveNumber(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return undefined;
+  return value;
 }
 
 function parsePair(value: unknown): ThresholdPair | undefined {
