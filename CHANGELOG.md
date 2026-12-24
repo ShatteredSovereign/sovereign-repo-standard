@@ -2,6 +2,16 @@
 
 All notable changes to `sovereign-repo-standard` are documented here.
 
+## [0.6.2] - 2026-12-24
+
+- Updated the README `## Reference Implementations` list to all 11 published sibling packages at their current npm versions (`sovereign-mcp-auditor` 0.4.1, `sovereign-llm-stream-parsers` 0.7.0, `sovereign-ooxml-text-extract` 0.4.0, `sovereign-repo-guardrails` 0.4.1, `sovereign-pdf-extract` 0.2.0, `sovereign-file-intake` 0.2.0, `sovereign-legacy-office-extract` 0.2.0, `sovereign-model-router` 0.2.0, `sovereign-rag` 0.2.0, `sovereign-pdf-to-xlsx` 0.2.0, `sovereign-tax-export` 0.2.0). The unpublished `sovereign-accounting` is not listed. Updated the composed-guardrails notes that still named `sovereign-repo-guardrails` 0.3.2.
+- Bumped the `sovereign-repo-guardrails` dependency from `^0.3.2` to `^0.4.1` and adapted the composed checks to its fail-closed scan completeness:
+  - `guardrails.secrets` now also fails when guardrails reports `complete: false` or lists `incompleteFiles`. It treats guardrails' `too-large` skip reason as an incomplete scan; 0.6.1 only looked for `oversized`, which guardrails never reports, so files skipped as too large did not fail the check. `verification.scan-completeness` counts `too-large` the same way.
+  - `guardrails.dead-exports` now fails, instead of skipping, when guardrails throws because a tracked source file is missing or unreadable, a directory cannot be read, or `git ls-files` fails. A missing TypeScript compiler API is still reported as `skip`.
+  - `guardrails.ratchet` fails when guardrails measures fewer source files than it expected (`filesChecked` differs from `filesExpected`).
+- `verification.scan-completeness`: the git authority list now comes from `git ls-files --cached --others --exclude-standard -z` (deduplicated), so newly written untracked files that are not gitignored are reconciled too, while gitignored files stay excluded. The failure message now says "git-listed file(s) missing from walk".
+- Bumped version and fallback `TOOL_VERSION` to `0.6.2`.
+
 ## [0.6.1] - 2026-12-24
 
 - Added authoritative file-count reconciliation and the fail-closed `verification.scan-completeness` check (`src/scanAccounting.ts`). Inside a git work tree, `auditRepo` and `pr-gate` reconcile the walked file list against `git ls-files -z` (excluding ignored build/dependency directories, symlinks, and files deleted in the working tree) and fail closed if `git ls-files` fails (for example `ENOBUFS` or timeout) or any tracked file is missing from the walk.

@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   auditRepo,
   evaluateScanCompleteness,
+  listGitTrackedFiles,
   formatPrGateMarkdown,
   formatReport,
   reconcileScanAccounting,
@@ -229,5 +230,45 @@ describe("scan completeness and file-count reconciliation", () => {
     expect(secrets.message).toContain("1 skipped (1 binary)");
     expect(completeness.status).toBe("pass");
     expect(report.scanAccounting?.guardrailsSecrets?.skipped).toBe(1);
+  });
+});
+
+describe("git authority includes untracked non-ignored files", () => {
+  it("lists untracked non-gitignored files once, excludes gitignored files, and fails completeness when an untracked file is missing from the walk", () => {
+    const dir = makeGitFixture(2);
+    fs.writeFileSync(path.join(dir, ".gitignore"), "ignored/\n");
+    execFileSync("git", ["add", ".gitignore"], { cwd: dir });
+    fs.writeFileSync(path.join(dir, "src", "agent-new.ts"), "export const fresh = 1;\n");
+    fs.mkdirSync(path.join(dir, "ignored"));
+    fs.writeFileSync(path.join(dir, "ignored", "skip.ts"), "export const skip = 1;\n");
+
+    const listed = listGitTrackedFiles(dir);
+    expect(listed.isGitRepo).toBe(true);
+    expect(listed.error).toBeUndefined();
+    expect(listed.files).toContain("src/agent-new.ts");
+    expect(listed.files).toContain("src/mod00.ts");
+    expect(listed.files).not.toContain("ignored/skip.ts");
+    expect(new Set(listed.files).size).toBe(listed.files.length);
+
+    const full = listRepoFilesSafe(dir, ".");
+    const withoutNew = { ...full, files: full.files.filter((f) => f !== "src/agent-new.ts") };
+    const accounting = reconcileScanAccounting({
+      rootDir: dir,
+      listing: withoutNew,
+      architecture: { candidates: 2, checked: 2, unreadable: [], truncated: [] },
+      security: { candidates: 2, checked: 2, skippedIgnored: 0, unreadable: [], truncated: [] },
+    });
+    const check = evaluateScanCompleteness(accounting);
+    expect(accounting.missingFromWalk).toEqual(["src/agent-new.ts"]);
+    expect(check.status).toBe("fail");
+    expect(check.message).toContain("git-listed file(s) missing from walk");
+
+    const complete = reconcileScanAccounting({
+      rootDir: dir,
+      listing: full,
+      architecture: { candidates: 3, checked: 3, unreadable: [], truncated: [] },
+      security: { candidates: 3, checked: 3, skippedIgnored: 0, unreadable: [], truncated: [] },
+    });
+    expect(complete.missingFromWalk).toEqual([]);
   });
 });

@@ -243,3 +243,50 @@ describe("guardrails stress", () => {
     expect(elapsed).toBeLessThan(20_000);
   });
 });
+
+describe("guardrails 0.4.1 fail-closed compatibility", () => {
+  it("fails guardrails.secrets and verification.scan-completeness when a tracked file is too large to scan", async () => {
+    const dir = makeRepo({ files: { "big.txt": "a".repeat(5_000_001) } });
+    const secrets = await guardCheck(dir, "guardrails.secrets");
+    expect(secrets.status).toBe("fail");
+    expect(secrets.message).toContain("incomplete");
+    expect(secrets.message).toContain("too-large");
+    const completeness = await guardCheck(dir, "verification.scan-completeness");
+    expect(completeness.status).toBe("fail");
+    expect(completeness.message).toContain("oversized");
+  });
+
+  // Windows does not enforce POSIX mode bits, so chmod 000 leaves the file readable there.
+  it.skipIf(process.platform === "win32")("fails guardrails.secrets when a tracked file is unreadable", async () => {
+    const dir = makeRepo({ files: { "locked.txt": "nothing secret\n" } });
+    const locked = path.join(dir, "locked.txt");
+    fs.chmodSync(locked, 0o000);
+    try {
+      const secrets = await guardCheck(dir, "guardrails.secrets");
+      if (process.getuid?.() === 0) return; // root reads mode-000 files, so the skip cannot be provoked.
+      expect(secrets.status).toBe("fail");
+      expect(secrets.message).toContain("unreadable");
+    } finally {
+      fs.chmodSync(locked, 0o644);
+    }
+  });
+
+  it("fails guardrails.dead-exports instead of skipping when a tracked source file is missing from the walk", async () => {
+    const dir = makeRepo({ files: { "src/gone.ts": "export function gone(): number {\n  return 3;\n}\n" } });
+    fs.rmSync(path.join(dir, "src/gone.ts"));
+    const c = await guardCheck(dir, "guardrails.dead-exports");
+    expect(c.status).toBe("fail");
+    expect(c.message).toContain("could not complete");
+  });
+
+  it("fails guardrails.ratchet when a tracked source file is missing from the walk", async () => {
+    const dir = makeRepo({ files: { "src/gone.ts": "export function gone(): number {\n  return 3;\n}\n" } });
+    fs.writeFileSync(
+      path.join(dir, ".guardrails-baseline.json"),
+      JSON.stringify({ emptyCatch: 0, requireInFunction: 0, longFunction: 0, dangerousCall: 0 }),
+    );
+    fs.rmSync(path.join(dir, "src/gone.ts"));
+    const c = await guardCheck(dir, "guardrails.ratchet");
+    expect(c.status).toBe("fail");
+  });
+});
