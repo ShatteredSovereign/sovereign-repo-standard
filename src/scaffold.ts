@@ -10,6 +10,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { extractRepoSlug } from "./checks/packageJson.js";
 import { readRepoFileBounded, resolveContainedPath } from "./fsSafe.js";
+import { buildPrGateWorkflow } from "./prGate.js";
 import type { ScaffoldFileAction, ScaffoldOptions, ScaffoldResult } from "./types.js";
 
 interface TemplateVars {
@@ -28,62 +29,68 @@ export function scaffoldRepo(targetDir: string, options: ScaffoldOptions = {}): 
   if (!fs.existsSync(resolvedRoot) || !fs.statSync(resolvedRoot).isDirectory()) {
     throw new Error(`Target path is not an existing directory: ${targetDir}`);
   }
-
   const vars = resolveTemplateVars(resolvedRoot, options);
-  const templates = buildTemplates(vars);
+  const templates = buildTemplates(vars, options.prGate ?? false);
   const dryRun = options.dryRun ?? false;
   const force = options.force ?? false;
-  const actions: ScaffoldFileAction[] = [];
-
-  for (const [relPath, contents] of Object.entries(templates)) {
-    const absTarget = resolveContainedPath(resolvedRoot, relPath);
-    if (absTarget === null) {
-      actions.push({ path: relPath, action: "skipped", reason: "Path rejected by containment check" });
-      continue;
-    }
-    const exists = fs.existsSync(absTarget);
-    if (exists && !force) {
-      actions.push({ path: relPath, action: "skipped", reason: "Already exists" });
-      continue;
-    }
-    if (!dryRun) {
-      fs.mkdirSync(path.dirname(absTarget), { recursive: true });
-      fs.writeFileSync(absTarget, contents, "utf8");
-    }
-    actions.push({ path: relPath, action: exists ? "overwritten" : "created" });
-  }
-
+  const actions = Object.entries(templates).map(([relPath, contents]) =>
+    applyTemplateFile({ resolvedRoot, relPath, contents, dryRun, force }),
+  );
   return { dryRun, actions };
 }
 
-function resolveTemplateVars(rootDir: string, options: ScaffoldOptions): TemplateVars {
-  const pkgRead = readRepoFileBounded(rootDir, "package.json", 256 * 1024);
-  let pkgName: string | undefined;
-  let pkgOwner: string | undefined;
-  if (pkgRead.exists && pkgRead.content !== null) {
-    try {
-      const parsed = JSON.parse(pkgRead.content) as { name?: unknown; repository?: unknown };
-      if (typeof parsed.name === "string" && parsed.name.trim()) {
-        pkgName = parsed.name.trim();
-      }
-      const slug = extractRepoSlug(parsed.repository);
-      if (slug) {
-        const [o] = slug.split("/");
-        if (o) pkgOwner = o;
-      }
-    } catch {
-      // Malformed package.json falls back to directory name and explicit options.
-    }
-  }
-  const repoName = options.name ?? pkgName ?? path.basename(rootDir);
-  const owner = options.owner ?? pkgOwner ?? "YOUR_GITHUB_ORG";
-  const author = options.author ?? "Infinite Systems LLC";
-  const year = String(new Date().getUTCFullYear());
-  return { owner, repoName, author, year };
+interface ApplyTemplateInput {
+  readonly resolvedRoot: string;
+  readonly relPath: string;
+  readonly contents: string;
+  readonly dryRun: boolean;
+  readonly force: boolean;
 }
 
-function buildTemplates(v: TemplateVars): Record<string, string> {
+function applyTemplateFile(inp: ApplyTemplateInput): ScaffoldFileAction {
+  const absTarget = resolveContainedPath(inp.resolvedRoot, inp.relPath);
+  if (absTarget === null) {
+    return { path: inp.relPath, action: "skipped", reason: "Path rejected by containment check" };
+  }
+  const exists = fs.existsSync(absTarget);
+  if (exists && !inp.force) {
+    return { path: inp.relPath, action: "skipped", reason: "Already exists" };
+  }
+  if (!inp.dryRun) {
+    fs.mkdirSync(path.dirname(absTarget), { recursive: true });
+    fs.writeFileSync(absTarget, inp.contents, "utf8");
+  }
+  return { path: inp.relPath, action: exists ? "overwritten" : "created" };
+}
+
+function resolveTemplateVars(rootDir: string, options: ScaffoldOptions): TemplateVars {
+  const fromPkg = readPkgDefaults(rootDir);
   return {
+    owner: options.owner ?? fromPkg.owner ?? "YOUR_GITHUB_ORG",
+    repoName: options.name ?? fromPkg.name ?? path.basename(rootDir),
+    author: options.author ?? "Infinite Systems LLC",
+    year: String(new Date().getUTCFullYear()),
+  };
+}
+
+function readPkgDefaults(rootDir: string): { readonly name?: string; readonly owner?: string } {
+  const pkgRead = readRepoFileBounded(rootDir, "package.json", 256 * 1024);
+  if (!pkgRead.exists || pkgRead.content === null) return {};
+  try {
+    const parsed = JSON.parse(pkgRead.content) as { name?: unknown; repository?: unknown };
+    const name = typeof parsed.name === "string" && parsed.name.trim() ? parsed.name.trim() : undefined;
+    const slug = extractRepoSlug(parsed.repository);
+    const owner = slug?.split("/")[0] || undefined;
+    return { ...(name !== undefined ? { name } : {}), ...(owner !== undefined ? { owner } : {}) };
+  } catch {
+    // Malformed package.json falls back to directory name and explicit options.
+    return {};
+  }
+}
+
+function buildTemplates(v: TemplateVars, includePrGate: boolean): Record<string, string> {
+  return {
+    ...(includePrGate ? { ".github/workflows/pr-gate.yml": buildPrGateWorkflow() } : {}),
     LICENSE: buildMitLicense(v),
     "SECURITY.md": buildSecurityMd(v),
     "CONTRIBUTING.md": buildContributingMd(v),

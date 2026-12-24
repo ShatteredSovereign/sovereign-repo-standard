@@ -1,0 +1,14 @@
+/**
+ * Facade for all deterministic repository check suites.
+ *
+ * @packageDocumentation
+ */
+
+export { runArchitectureChecks } from "./architecture.js";
+export { runCliAndReproChecks } from "./cliAndRepro.js";
+export { runDocsChecks } from "./docs.js";
+export { runGitHubChecks } from "./github.js";
+export { runHygieneChecks } from "./hygiene.js";
+export { extractRepoSlug, runPackageJsonChecks } from "./packageJson.js";
+export { runVerificationChecks } from "./verification.js";
+export { runWorkflowChecks } from "./workflows.js";

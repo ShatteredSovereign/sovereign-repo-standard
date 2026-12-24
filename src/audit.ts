@@ -1,22 +1,37 @@
 /**
- * Repository audit orchestrator. Runs all local checks (and optional --github
- * checks) and produces a deterministic AuditReport.
+ * Repository audit orchestrator. Runs all local hygiene, architecture,
+ * complexity, verification, ratchet (and optional --github) checks and
+ * produces a deterministic AuditReport.
  *
  * @packageDocumentation
  */
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { runCliAndReproChecks } from "./checks/cliAndRepro.js";
-import { runDocsChecks } from "./checks/docs.js";
-import { runGitHubChecks } from "./checks/github.js";
-import { extractRepoSlug, runPackageJsonChecks } from "./checks/packageJson.js";
-import { runWorkflowChecks } from "./checks/workflows.js";
+import {
+  extractRepoSlug,
+  runArchitectureChecks,
+  runCliAndReproChecks,
+  runDocsChecks,
+  runGitHubChecks,
+  runHygieneChecks,
+  runPackageJsonChecks,
+  runVerificationChecks,
+  runWorkflowChecks,
+} from "./checks/index.js";
+import { loadThresholds } from "./config.js";
 import { DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_SCAN_FILES, listRepoFilesSafe } from "./fsSafe.js";
-import type { AuditOptions, AuditReport, AuditSummary, CheckResult } from "./types.js";
+import { evaluateRatchet } from "./ratchet.js";
+import type {
+  ArchitectureSummary,
+  AuditOptions,
+  AuditReport,
+  AuditSummary,
+  CheckResult,
+} from "./types.js";
 
 /** Default tool version stamped when not explicitly supplied. */
-export const TOOL_VERSION = "0.1.1";
+export const TOOL_VERSION = "0.2.0";
 
 /**
  * Audit a local repository directory against the Sovereign public-repo standard.
@@ -26,47 +41,72 @@ export async function auditRepo(
   options: AuditOptions = {},
 ): Promise<AuditReport> {
   const resolvedRoot = assertTargetDir(targetDir);
-
-  const maxFileBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
-  const maxScanFiles = options.maxScanFiles ?? DEFAULT_MAX_SCAN_FILES;
-  const strict = options.strict ?? false;
+  const opts = normalizeAuditOptions(options);
+  const { maxFileBytes, maxScanFiles, strict } = opts;
   const listing = listRepoFilesSafe(resolvedRoot, ".", { maxFiles: maxScanFiles });
-  const ctx = {
-    rootDir: resolvedRoot,
-    maxFileBytes,
-    files: listing.files,
-  };
+  const ctx = { rootDir: resolvedRoot, maxFileBytes, files: listing.files };
+  const thresholds = loadThresholds(resolvedRoot, maxFileBytes, options.thresholds);
 
-  const checks: CheckResult[] = [];
-  checks.push(...runDocsChecks(ctx));
+  const checks: CheckResult[] = [...runDocsChecks(ctx)];
   const pkgOut = runPackageJsonChecks(ctx);
   checks.push(...pkgOut.checks);
   checks.push(...runWorkflowChecks(ctx));
   checks.push(...runCliAndReproChecks(ctx, pkgOut.pkg));
 
+  const archOut = runArchitectureChecks(ctx, thresholds);
+  checks.push(...archOut.checks);
+  checks.push(...runHygieneChecks(ctx, pkgOut.pkg, archOut.files));
+
+  const verifyOut = runVerificationChecks(ctx, pkgOut.pkg, thresholds);
+  checks.push(...verifyOut.checks);
+
+  const metrics: ArchitectureSummary = {
+    ...archOut.summary,
+    minFileCoveragePct: verifyOut.minFileCoveragePct,
+  };
+  const ratchetOut = evaluateRatchet(resolvedRoot, maxFileBytes, metrics);
+  checks.push(ratchetOut.check);
+
   if (options.github) {
     const slug = options.repoSlug ?? extractRepoSlug(pkgOut.pkg?.repository);
-    const ghChecks = await runGitHubChecks(slug, options.ghRunner);
-    checks.push(...ghChecks);
+    checks.push(...(await runGitHubChecks(slug, options.ghRunner)));
   }
 
+  sortChecks(checks);
+  const summary = summarizeChecks(checks);
+
+  return {
+    schemaVersion: "1.0.0",
+    toolVersion: opts.toolVersion,
+    targetName: pkgOut.pkg?.name ?? path.basename(resolvedRoot),
+    strict,
+    passed: evaluatePassed(summary, strict),
+    summary,
+    checks,
+    metrics,
+    ...(ratchetOut.evaluation !== undefined ? { ratchet: ratchetOut.evaluation } : {}),
+  };
+}
+
+function normalizeAuditOptions(options: AuditOptions): {
+  readonly maxFileBytes: number;
+  readonly maxScanFiles: number;
+  readonly strict: boolean;
+  readonly toolVersion: string;
+} {
+  return {
+    maxFileBytes: options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES,
+    maxScanFiles: options.maxScanFiles ?? DEFAULT_MAX_SCAN_FILES,
+    strict: options.strict ?? false,
+    toolVersion: options.toolVersion ?? TOOL_VERSION,
+  };
+}
+
+function sortChecks(checks: CheckResult[]): void {
   checks.sort((a, b) => {
     const catCmp = a.category.localeCompare(b.category);
     return catCmp !== 0 ? catCmp : a.id.localeCompare(b.id);
   });
-
-  const summary = summarizeChecks(checks);
-  const passed = evaluatePassed(summary, strict);
-
-  return {
-    schemaVersion: "1.0.0",
-    toolVersion: options.toolVersion ?? TOOL_VERSION,
-    targetName: pkgOut.pkg?.name ?? path.basename(resolvedRoot),
-    strict,
-    passed,
-    summary,
-    checks,
-  };
 }
 
 function summarizeChecks(checks: readonly CheckResult[]): AuditSummary {
@@ -82,14 +122,7 @@ function summarizeChecks(checks: readonly CheckResult[]): AuditSummary {
   }
   const evaluated = checks.length - skipped;
   const score = evaluated === 0 ? 100 : Math.round((passed / evaluated) * 100);
-  return {
-    total: checks.length,
-    passed,
-    failed,
-    warnings,
-    skipped,
-    score,
-  };
+  return { total: checks.length, passed, failed, warnings, skipped, score };
 }
 
 function assertTargetDir(targetDir: string): string {

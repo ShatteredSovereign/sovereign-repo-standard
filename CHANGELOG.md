@@ -2,6 +2,19 @@
 
 All notable changes to `sovereign-repo-standard` are documented here.
 
+## [0.2.0] - 2026-12-24
+
+- Added zero-dependency TypeScript/JavaScript structural and complexity analyzer (`tokenizeTs`, `analyzeTsFile`, `analyzeImportGraph`) enforcing strict senior-engineer defaults:
+  - File LOC (warn > 300, fail > 450), function LOC (warn > 50, fail > 80), parameter count (warn > 4, fail > 6), max nesting depth (warn > 3, fail > 4).
+  - Per-function cyclomatic complexity (warn > 8, fail > 12) and Sonar-style nesting-weighted cognitive complexity (warn > 8, fail > 12) with per-file aggregate scores and hotspot tables.
+  - Deterministic DFS circular-import detection, module fan-out coupling caps (excluding pure `index.ts` re-export barrels), and library-to-CLI layer boundary enforcement (no `cli`/`bin` imports or `process.exit()` in library modules).
+  - Optional `sovereign-standard.json` threshold overrides.
+- Added code safety & hygiene checks: unannotated swallowed `catch {}` detection, explicit `: any` / `as any` detection, `tsconfig.json` `"strict": true`, and ESLint `--max-warnings 0`.
+- Added verification checks: `test:coverage` script, per-file coverage floor enforcement (`coverage/coverage-summary.json` or `coverage/coverage-final.json`, default 70% warn / 50% fail), red-team/hostile-input test presence, reproducible benchmark proof (`scripts/benchmark.*` + `docs/BENCHMARK.md`), and live `smoke` play-test script.
+- Added code ratchet (`.sovereign-ratchet.json`): `sovereign-repo-standard ratchet init` locks current metrics and `audit` fails if any metric regresses past the baseline.
+- Added PR-gate mode: `sovereign-repo-standard pr-gate [dir] [--strict] [--json]`, enhanced `--format markdown` with complexity hotspots and ratchet deltas, and `init --pr-gate` generating a fork-safe, read-only `.github/workflows/pr-gate.yml` combining `sovereign-repo-guardrails` and `sovereign-repo-standard` with zero secret exposure.
+- Refactored `sovereign-repo-standard` itself to score **100/100** under its own strict `v0.2.0` defaults.
+
 ## [0.1.1] - 2026-12-24
 
 - README: restore the npm install instructions (`npm install -D` / `npx`, plus a global install) with a link to the [npm package](https://www.npmjs.com/package/sovereign-repo-standard), and add npm, CI, and license badges. Issue templates suggest `npx sovereign-repo-standard feedback` again.

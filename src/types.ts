@@ -6,12 +6,16 @@
 
 /** Category of an audit check. */
 export type CheckCategory =
-  | "docs"
-  | "package"
-  | "workflows"
+  | "architecture"
   | "cli"
+  | "docs"
+  | "github"
+  | "hygiene"
+  | "package"
+  | "ratchet"
   | "reproducibility"
-  | "github";
+  | "verification"
+  | "workflows";
 
 /** Outcome status of an individual audit check. */
 export type CheckStatus = "pass" | "fail" | "warn" | "skip";
@@ -37,6 +41,114 @@ export interface CheckResult {
   readonly remediation?: string;
 }
 
+/** Warning and failure thresholds for a numeric metric. */
+export interface ThresholdPair {
+  readonly warn: number;
+  readonly fail: number;
+}
+
+/** Configurable thresholds for architecture, complexity, and coverage checks. */
+export interface ArchitectureThresholds {
+  readonly fileLoc: ThresholdPair;
+  readonly functionLoc: ThresholdPair;
+  readonly params: ThresholdPair;
+  readonly nestingDepth: ThresholdPair;
+  readonly cyclomatic: ThresholdPair;
+  readonly cognitive: ThresholdPair;
+  readonly fanOut: ThresholdPair;
+  readonly perFileCoverage: ThresholdPair;
+}
+
+/** Partial override shape accepted in sovereign-standard.json. */
+export interface StandardConfig {
+  readonly thresholds?: Partial<ArchitectureThresholds>;
+}
+
+/** Measured structural and complexity metrics for a single function. */
+export interface FunctionMetric {
+  readonly file: string;
+  readonly name: string;
+  readonly line: number;
+  readonly endLine: number;
+  readonly loc: number;
+  readonly params: number;
+  readonly maxNesting: number;
+  readonly cyclomatic: number;
+  readonly cognitive: number;
+}
+
+/** Measured structural metrics for a single source file. */
+export interface FileMetricSummary {
+  readonly file: string;
+  readonly codeLines: number;
+  readonly fanOut: number;
+  readonly fileCognitive: number;
+  readonly functions: readonly FunctionMetric[];
+  readonly swallowedCatchLines: readonly number[];
+  readonly explicitAnyLines: readonly number[];
+  readonly processExitLines: readonly number[];
+}
+
+/** Aggregate architecture and complexity summary across src/. */
+export interface ArchitectureSummary {
+  readonly filesAnalyzed: number;
+  readonly functionsAnalyzed: number;
+  readonly maxFileLoc: number;
+  readonly maxFunctionLoc: number;
+  readonly maxParams: number;
+  readonly maxNestingDepth: number;
+  readonly maxCyclomatic: number;
+  readonly maxCognitive: number;
+  readonly maxFileCognitive: number;
+  readonly totalCognitive: number;
+  readonly maxFanOut: number;
+  readonly circularImports: readonly (readonly string[])[];
+  readonly swallowedCatches: number;
+  readonly explicitAny: number;
+  readonly minFileCoveragePct: number | null;
+  /** Top functions ordered by cognitive then cyclomatic complexity. */
+  readonly hotspots: readonly FunctionMetric[];
+  /** Per-file aggregate metrics ordered by fileCognitive descending. */
+  readonly fileHotspots: readonly {
+    readonly file: string;
+    readonly codeLines: number;
+    readonly fileCognitive: number;
+    readonly maxFnCognitive: number;
+    readonly fanOut: number;
+  }[];
+}
+
+/** Persisted .sovereign-ratchet.json baseline. */
+export interface RatchetBaseline {
+  readonly schemaVersion: "1.0.0";
+  readonly maxFileLoc: number;
+  readonly maxFunctionLoc: number;
+  readonly maxParams: number;
+  readonly maxNestingDepth: number;
+  readonly maxCyclomatic: number;
+  readonly maxCognitive: number;
+  readonly maxFileCognitive: number;
+  readonly circularImports: number;
+  readonly swallowedCatches: number;
+  readonly explicitAny: number;
+  readonly minFileCoveragePct: number | null;
+}
+
+/** Single metric comparison against a ratchet baseline. */
+export interface RatchetDelta {
+  readonly metric: string;
+  readonly baseline: number;
+  readonly current: number;
+  readonly regressed: boolean;
+}
+
+/** Ratchet evaluation summary included in audit reports when a baseline exists. */
+export interface RatchetEvaluation {
+  readonly baselinePath: string;
+  readonly passed: boolean;
+  readonly deltas: readonly RatchetDelta[];
+}
+
 /** Aggregate counts and score for an audit run. */
 export interface AuditSummary {
   readonly total: number;
@@ -57,6 +169,8 @@ export interface AuditReport {
   readonly passed: boolean;
   readonly summary: AuditSummary;
   readonly checks: readonly CheckResult[];
+  readonly metrics?: ArchitectureSummary;
+  readonly ratchet?: RatchetEvaluation;
 }
 
 /** Command runner signature for optional GitHub metadata queries. */
@@ -80,6 +194,8 @@ export interface AuditOptions {
   readonly toolVersion?: string;
   /** Injectable gh runner for testing without network access. */
   readonly ghRunner?: GhCommandRunner;
+  /** Optional inline threshold overrides (merged over defaults and sovereign-standard.json). */
+  readonly thresholds?: Partial<ArchitectureThresholds>;
 }
 
 /** Single file action taken (or planned) by scaffoldRepo. */
@@ -107,6 +223,8 @@ export interface ScaffoldOptions {
   readonly force?: boolean;
   /** Plan actions without writing to disk. Defaults to false. */
   readonly dryRun?: boolean;
+  /** Include the fork-safe .github/workflows/pr-gate.yml workflow. Defaults to false. */
+  readonly prGate?: boolean;
 }
 
 /** Result of a manual check-update query. */

@@ -133,33 +133,44 @@ export interface FeedbackInput {
 export function buildFeedbackDraft(input: FeedbackInput): FeedbackDraft {
   const home = input.homeDir ?? os.homedir();
   const template = ISSUE_TEMPLATES[input.type];
-  let redactedCount = 0;
-
+  const counter = { count: 0 };
   const clean = (val: string): string => {
     const res = redactText(val, home);
-    redactedCount += res.count;
+    counter.count += res.count;
     return res.text;
   };
-
-  const title = clean(input.title.trim() || (input.type === "bug" ? "Bug report" : "Feature request"));
-  const params = new URLSearchParams();
-  params.set("template", template);
-  params.set("title", title);
-
-  if (input.type === "bug") {
-    params.set("what-happened", clean(input.summary));
-    if (input.expected) params.set("expected", clean(input.expected));
-    if (input.reproduce) params.set("reproduce", clean(input.reproduce));
-    params.set("version", clean(input.version));
-    params.set("node", clean(input.nodeVersion ?? process.version));
-    params.set("os", clean(input.platform ?? `${process.platform} ${os.release()}`));
-    if (input.logs) params.set("logs", clean(input.logs));
-  } else {
-    params.set("problem", clean(input.summary));
-    if (input.expected) params.set("proposal", clean(input.expected));
-    params.set("version", clean(input.version));
-  }
-
+  const fallback = input.type === "bug" ? "Bug report" : "Feature request";
+  const title = clean(input.title.trim() || fallback);
+  const params = new URLSearchParams({ template, title });
+  populateFeedbackParams(params, input, clean);
   const url = `${REPO_URL}/issues/new?${params.toString()}`;
-  return { type: input.type, template, title, url, redactedCount };
+  return { type: input.type, template, title, url, redactedCount: counter.count };
+}
+
+function populateFeedbackParams(
+  params: URLSearchParams,
+  input: FeedbackInput,
+  clean: (val: string) => string,
+): void {
+  if (input.type === "bug") {
+    populateBugParams(params, input, clean);
+    return;
+  }
+  params.set("problem", clean(input.summary));
+  if (input.expected) params.set("proposal", clean(input.expected));
+  params.set("version", clean(input.version));
+}
+
+function populateBugParams(
+  params: URLSearchParams,
+  input: FeedbackInput,
+  clean: (val: string) => string,
+): void {
+  params.set("what-happened", clean(input.summary));
+  if (input.expected) params.set("expected", clean(input.expected));
+  if (input.reproduce) params.set("reproduce", clean(input.reproduce));
+  params.set("version", clean(input.version));
+  params.set("node", clean(input.nodeVersion ?? process.version));
+  params.set("os", clean(input.platform ?? `${process.platform} ${os.release()}`));
+  if (input.logs) params.set("logs", clean(input.logs));
 }

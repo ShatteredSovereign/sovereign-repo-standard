@@ -4,6 +4,7 @@
  * @packageDocumentation
  */
 
+import { formatPrGateMarkdown } from "./prGate.js";
 import type { AuditReport, CheckStatus } from "./types.js";
 
 /** Supported output formats for audit reports. */
@@ -22,7 +23,7 @@ export function formatReport(report: AuditReport, format: ReportFormat = "text")
     return JSON.stringify(report, null, 2) + "\n";
   }
   if (format === "markdown") {
-    return formatMarkdown(report);
+    return formatPrGateMarkdown(report);
   }
   return formatText(report);
 }
@@ -30,10 +31,13 @@ export function formatReport(report: AuditReport, format: ReportFormat = "text")
 function formatText(report: AuditReport): string {
   const lines: string[] = [];
   const verdict = report.passed ? "PASS" : "FAIL";
-  lines.push(`sovereign-repo-standard audit: ${report.targetName} [${verdict}] (score: ${String(report.summary.score)}/100)`);
+  lines.push(
+    `sovereign-repo-standard audit: ${report.targetName} [${verdict}] (score: ${String(report.summary.score)}/100)`,
+  );
   lines.push(
     `Summary: ${String(report.summary.passed)} passed, ${String(report.summary.failed)} failed, ${String(report.summary.warnings)} warnings, ${String(report.summary.skipped)} skipped`,
   );
+  appendTextMetrics(lines, report);
   lines.push("");
 
   for (const check of report.checks) {
@@ -46,23 +50,10 @@ function formatText(report: AuditReport): string {
   return lines.join("\n") + "\n";
 }
 
-function formatMarkdown(report: AuditReport): string {
-  const lines: string[] = [];
-  lines.push(`# Repository Standard Audit: ${report.targetName}`);
-  lines.push("");
+function appendTextMetrics(lines: string[], report: AuditReport): void {
+  const m = report.metrics;
+  if (m === undefined || m.filesAnalyzed === 0) return;
   lines.push(
-    `- **Result:** ${report.passed ? "PASS" : "FAIL"} (${String(report.summary.score)}/100)`,
+    `Architecture: ${String(m.filesAnalyzed)} files, ${String(m.functionsAnalyzed)} fns | max file LOC ${String(m.maxFileLoc)}, fn LOC ${String(m.maxFunctionLoc)}, nesting ${String(m.maxNestingDepth)}, cyclomatic ${String(m.maxCyclomatic)}, cognitive ${String(m.maxCognitive)} (total ${String(m.totalCognitive)})`,
   );
-  lines.push(
-    `- **Counts:** ${String(report.summary.passed)} passed, ${String(report.summary.failed)} failed, ${String(report.summary.warnings)} warnings, ${String(report.summary.skipped)} skipped`,
-  );
-  lines.push("");
-  lines.push("| Status | Check | Path | Message |");
-  lines.push("| --- | --- | --- | --- |");
-  for (const c of report.checks) {
-    const p = c.path ?? "-";
-    const safeMsg = c.message.replace(/\|/g, "\\|");
-    lines.push(`| ${STATUS_BADGE[c.status]} | \`${c.id}\` | \`${p}\` | ${safeMsg} |`);
-  }
-  return lines.join("\n") + "\n";
 }

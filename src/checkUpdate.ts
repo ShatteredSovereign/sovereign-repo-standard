@@ -29,25 +29,20 @@ export interface CheckUpdateOptions {
  * Returns 1 if a > b, -1 if a < b, 0 if equal.
  */
 export function compareSemver(a: string, b: string): number {
-  const pa = parseSemverCore(a);
-  const pb = parseSemverCore(b);
-  if (pa === null || pb === null) {
-    return 0;
-  }
+  const pa = parseSemverParts(a);
+  const pb = parseSemverParts(b);
   for (let i = 0; i < 3; i += 1) {
-    const da = pa[i] ?? 0;
-    const db = pb[i] ?? 0;
-    if (da > db) return 1;
-    if (da < db) return -1;
+    const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (diff !== 0) return diff > 0 ? 1 : -1;
   }
   return 0;
 }
 
-function parseSemverCore(version: string): readonly [number, number, number] | null {
-  const match = /^v?(\d+)\.(\d+)\.(\d+)/.exec(version.trim());
-  if (!match) return null;
-  return [Number(match[1]), Number(match[2]), Number(match[3])];
+function parseSemverParts(raw: string): number[] {
+  const core = raw.replace(/^v/, "").split("-")[0] ?? "";
+  return core.split(".").map((n) => Number.parseInt(n, 10) || 0);
 }
+
 
 /**
  * Query the npm registry for the latest published version of the package.
@@ -55,60 +50,48 @@ function parseSemverCore(version: string): readonly [number, number, number] | n
 export async function checkForUpdate(options: CheckUpdateOptions): Promise<CheckUpdateResult> {
   const packageName = options.packageName ?? "sovereign-repo-standard";
   const registryUrl = `https://registry.npmjs.org/${encodeURIComponent(packageName)}/latest`;
-  const timeoutMs = options.timeoutMs ?? 5000;
   const fetcher: FetchLike = options.fetchFn ?? fetch;
-
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 5000);
   try {
-    const res = await fetcher(registryUrl, {
-      signal: controller.signal,
-      headers: { Accept: "application/json" },
-    });
+    const res = await fetcher(registryUrl, { signal: controller.signal, headers: { Accept: "application/json" } });
     if (!res.ok) {
-      return {
-        packageName,
-        currentVersion: options.currentVersion,
-        latestVersion: null,
-        updateAvailable: false,
-        registryUrl,
-        error: `Registry returned HTTP ${String(res.status)}`,
-      };
+      return updateError(packageName, options.currentVersion, registryUrl, `Registry returned HTTP ${String(res.status)}`);
     }
-    const data: unknown = await res.json();
-    const latest =
-      typeof data === "object" && data !== null && "version" in data && typeof data.version === "string"
-        ? data.version
-        : null;
-    if (latest === null) {
-      return {
-        packageName,
-        currentVersion: options.currentVersion,
-        latestVersion: null,
-        updateAvailable: false,
-        registryUrl,
-        error: "Registry response did not include a valid version field",
-      };
-    }
-    return {
-      packageName,
-      currentVersion: options.currentVersion,
-      latestVersion: latest,
-      updateAvailable: compareSemver(latest, options.currentVersion) > 0,
-      registryUrl,
-    };
+    return parseRegistryVersion(await res.json(), packageName, options.currentVersion, registryUrl);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Network request failed";
-    return {
-      packageName,
-      currentVersion: options.currentVersion,
-      latestVersion: null,
-      updateAvailable: false,
-      registryUrl,
-      error: msg,
-    };
+    return updateError(packageName, options.currentVersion, registryUrl, msg);
   } finally {
     clearTimeout(timer);
   }
+}
+
+function parseRegistryVersion(
+  data: unknown,
+  packageName: string,
+  currentVersion: string,
+  registryUrl: string,
+): CheckUpdateResult {
+  const isObj = typeof data === "object" && data !== null;
+  const latest = isObj && "version" in data && typeof data.version === "string" ? data.version : null;
+  if (latest === null) {
+    return updateError(packageName, currentVersion, registryUrl, "Registry response did not include a valid version field");
+  }
+  return {
+    packageName,
+    currentVersion,
+    latestVersion: latest,
+    updateAvailable: compareSemver(latest, currentVersion) > 0,
+    registryUrl,
+  };
+}
+
+function updateError(
+  packageName: string,
+  currentVersion: string,
+  registryUrl: string,
+  error: string,
+): CheckUpdateResult {
+  return { packageName, currentVersion, latestVersion: null, updateAvailable: false, registryUrl, error };
 }

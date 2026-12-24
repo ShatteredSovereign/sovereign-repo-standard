@@ -88,13 +88,19 @@ describe("auditRepo (unit & integration)", () => {
         engines: { node: ">=22.12.0" },
         files: ["dist"],
         exports: { ".": "./dist/index.js" },
-        scripts: { build: "tsc", test: "vitest", verify: "npm test" },
+        scripts: { build: "tsc", lint: "eslint . --max-warnings 0", test: "vitest run", "test:coverage": "vitest run --coverage", smoke: "node scripts/smoke.mjs", verify: "npm test" },
         repository: { type: "git", url: "https://github.com/ShatteredSovereign/demo-repo.git" },
       }),
     );
     fs.writeFileSync(path.join(dir, "README.md"), "# Demo\n\n## Install\n\nInstall via npm.\n\n## Usage\n\nRun it cleanly with documented limits.\n");
     fs.mkdirSync(path.join(dir, "test"), { recursive: true });
     fs.writeFileSync(path.join(dir, "test", "unit.stress.test.ts"), "export {};\n");
+    fs.writeFileSync(path.join(dir, "tsconfig.json"), JSON.stringify({ compilerOptions: { strict: true } }));
+    fs.writeFileSync(path.join(dir, "test", "redteam.test.ts"), "export {};\n");
+    fs.mkdirSync(path.join(dir, "scripts"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "scripts", "benchmark.mjs"), "console.log('10 ms, 0 crashes');\n");
+    fs.mkdirSync(path.join(dir, "docs"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "docs", "BENCHMARK.md"), "# Benchmark\n\n| Scenario | ms |\n| --- | --- |\n| Synthetic | 12.4 ms (0 crashes) |\n");
 
     const report = await auditRepo(dir, {
       github: true,

@@ -30,26 +30,34 @@ const SECRET_LITERAL_PATTERNS: readonly RegExp[] = [
 /** Strip YAML comments and invisible zero-width characters line by line. */
 export function stripYamlComments(raw: string): string[] {
   const cleaned = raw.replace(/[\u200B-\u200D\uFEFF]/g, "");
-  return cleaned.split(/\r?\n/).map((line) => {
-    let inSingle = false;
-    let inDouble = false;
-    for (let i = 0; i < line.length; i += 1) {
-      const ch = line[i];
-      if (ch === "'" && !inDouble) {
-        inSingle = !inSingle;
-      } else if (ch === '"' && !inSingle) {
-        inDouble = !inDouble;
-      } else if (ch === "#" && !inSingle && !inDouble) {
-        if (i === 0 || line[i - 1] === " " || line[i - 1] === "\t") {
-          return line.slice(0, i);
-        }
-      }
-    }
-    return line;
-  });
+  return cleaned.split(/\r?\n/).map(stripYamlLineComment);
 }
 
-/** Run all GitHub Actions workflow checks. */
+function stripYamlLineComment(line: string): string {
+  const st = { quote: null as string | null };
+  for (let i = 0; i < line.length; i += 1) {
+    if (isLineCommentStart(line, i, st)) return line.slice(0, i);
+  }
+  return line;
+}
+
+function isLineCommentStart(line: string, i: number, st: { quote: string | null }): boolean {
+  const ch = line[i];
+  if (st.quote !== null) {
+    if (ch === st.quote) st.quote = null;
+    return false;
+  }
+  if (ch === "'" || ch === '"') {
+    st.quote = ch;
+    return false;
+  }
+  return ch === "#" && isCommentBoundary(line, i);
+}
+
+function isCommentBoundary(line: string, i: number): boolean {
+  return i === 0 || line[i - 1] === " " || line[i - 1] === "\t";
+}
+
 export function runWorkflowChecks(ctx: CheckContext): CheckResult[] {
   const workflowFiles = ctx.files.filter(
     (f) => f.startsWith(".github/workflows/") && (f.endsWith(".yml") || f.endsWith(".yaml")),
@@ -204,24 +212,7 @@ function checkPermissions(workflows: readonly ParsedWorkflow[]): CheckResult {
 }
 
 function checkPinnedActions(workflows: readonly ParsedWorkflow[]): CheckResult {
-  const badRefs: string[] = [];
-  for (const wf of workflows) {
-    for (const line of wf.lines) {
-      const match = /^\s*(?:-\s*)?uses\s*:\s*['"]?([^\s'"]+)['"]?/.exec(line);
-      if (!match?.[1]) continue;
-      const spec = match[1];
-      if (spec.startsWith("./") || spec.startsWith("docker://")) continue;
-      const atIdx = spec.lastIndexOf("@");
-      if (atIdx === -1) {
-        badRefs.push(`${wf.filePath}: ${spec} (unpinned)`);
-        continue;
-      }
-      const ref = spec.slice(atIdx + 1).toLowerCase();
-      if (!ref || FLOATING_REFS.has(ref)) {
-        badRefs.push(`${wf.filePath}: ${spec}`);
-      }
-    }
-  }
+  const badRefs = workflows.flatMap(collectUnpinnedRefs);
   if (badRefs.length > 0) {
     return {
       id: "workflows.pinned-actions",
@@ -241,6 +232,25 @@ function checkPinnedActions(workflows: readonly ParsedWorkflow[]): CheckResult {
     path: ".github/workflows",
     message: "All GitHub Actions uses references are pinned to version tags or commit SHAs.",
   };
+}
+
+function collectUnpinnedRefs(wf: ParsedWorkflow): string[] {
+  const bad: string[] = [];
+  for (const line of wf.lines) {
+    const issue = inspectUsesLine(wf.filePath, line);
+    if (issue !== null) bad.push(issue);
+  }
+  return bad;
+}
+
+function inspectUsesLine(filePath: string, line: string): string | null {
+  const match = /^\s*(?:-\s*)?uses\s*:\s*['"]?([^\s'"]+)['"]?/.exec(line);
+  const spec = match?.[1];
+  if (!spec || spec.startsWith("./") || spec.startsWith("docker://")) return null;
+  const atIdx = spec.lastIndexOf("@");
+  if (atIdx === -1) return `${filePath}: ${spec} (unpinned)`;
+  const ref = spec.slice(atIdx + 1).toLowerCase();
+  return !ref || FLOATING_REFS.has(ref) ? `${filePath}: ${spec}` : null;
 }
 
 function checkNpmCi(workflows: readonly ParsedWorkflow[]): CheckResult {
