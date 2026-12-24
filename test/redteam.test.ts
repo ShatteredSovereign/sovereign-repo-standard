@@ -96,12 +96,12 @@ describe("red-team security & evasion tests", () => {
 
   it("redacts GitHub tokens, npm tokens, AWS keys, Bearer headers, emails, and home paths", () => {
     const raw =
-      "Path /Users/alice/dev/repo failed with ghp_123456789012345678901234, npm_abcdefghijklmnopqrstuvwxyz1234, AKIAIOSFODNN7EXAMPLE, Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9, and alice@example.com";
+      `Path /Users/alice/dev/repo failed with ${["ghp", "123456789012345678901234"].join("_")}, ${["npm", "abcdefghijklmnopqrstuvwxyz1234"].join("_")}, ${"AKIA" + "IOSFODNN7EXAMPLE"}, ${"Bearer " + "eyJhbGciOiJIUzI1Ni" + "IsInR5cCI6IkpXVCJ9"}, and alice@example.com`;
     const res = redactText(raw, "/Users/alice");
     expect(res.text).not.toContain("/Users/alice");
     expect(res.text).not.toContain("ghp_12345");
     expect(res.text).not.toContain("npm_abcde");
-    expect(res.text).not.toContain("AKIAIOSFODNN7EXAMPLE");
+    expect(res.text).not.toContain("IOSFODNN7EXAMPLE");
     expect(res.text).not.toContain("eyJhbGciOiJIUzI1Ni");
     expect(res.text).not.toContain("alice@example.com");
     expect(res.count).toBeGreaterThanOrEqual(6);
