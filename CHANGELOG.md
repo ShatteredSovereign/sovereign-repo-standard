@@ -2,6 +2,16 @@
 
 All notable changes to `sovereign-repo-standard` are documented here.
 
+## [0.6.3] - 2026-12-24
+
+- Added the public, versioned [Failure-Mode Registry](docs/FAILURE_MODES.md) (`FM-001` through `FM-005`) capturing real edge cases caught in production and outside review (fail-open defaults, git/filesystem scope mismatch, cross-tool contract drift, happy-path-only testing, and silent error swallowing in `catch` blocks).
+- Added three deterministic failure-mode checks to every audit (bringing local checks from 67 to 70):
+  - `architecture.fail-open-fallback` (`FM-001` / `FM-005`): flags `catch` blocks that silently return `[]`, `{}`, `true`, `{ ok: true }`, empty `Set`/`Map`, or `null` around subprocess/walker calls without rethrowing, checking an error code, or declaring `// intentional-fallback:` / `// fail-open-ok:`.
+  - `verification.git-scope-hygiene` (`FM-002`): flags bare `git ls-files` invocations that omit `--others` and `--exclude-standard` unless explicitly scoped to `--staged` or annotated with `// tracked-only:`.
+  - `verification.fault-injection-tests` (`FM-004`): verifies that test suites pair error/failure assertions with negative/fault-injection fixtures (malformed, oversized, unreadable, or missing inputs) rather than exercising happy paths only.
+- Exported `findFailOpenCatches`, `findUnsafeGitLsFiles`, and `FailureModeHit` from the library entrypoint.
+- Bumped version and fallback `TOOL_VERSION` to `0.6.3`.
+
 ## [0.6.2] - 2026-12-24
 
 - Updated the README `## Reference Implementations` list to all 11 published sibling packages at their current npm versions (`sovereign-mcp-auditor` 0.4.1, `sovereign-llm-stream-parsers` 0.7.0, `sovereign-ooxml-text-extract` 0.4.0, `sovereign-repo-guardrails` 0.4.1, `sovereign-pdf-extract` 0.2.0, `sovereign-file-intake` 0.2.0, `sovereign-legacy-office-extract` 0.2.0, `sovereign-model-router` 0.2.0, `sovereign-rag` 0.2.0, `sovereign-pdf-to-xlsx` 0.2.0, `sovereign-tax-export` 0.2.0). The unpublished `sovereign-accounting` is not listed. Updated the composed-guardrails notes that still named `sovereign-repo-guardrails` 0.3.2.

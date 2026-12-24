@@ -14,6 +14,7 @@ import {
   runCliAndReproChecks,
   runDesignChecks,
   runDocsChecks,
+  runFailureModeChecks,
   runGitHubChecks,
   runHygieneChecks,
   runPackageJsonChecks,
@@ -43,7 +44,7 @@ import type {
 } from "./types.js";
 
 /** Default tool version stamped when not explicitly supplied. */
-export const TOOL_VERSION = "0.6.2";
+export const TOOL_VERSION = "0.6.3";
 
 /**
  * Audit a local repository directory against the Sovereign public-repo standard.
@@ -114,7 +115,7 @@ function runLocalAuditChecks(
     ...runDocsChecks(ctx), ...pkgOut.checks, ...runWorkflowChecks(ctx), ...runCliAndReproChecks(ctx, pkgOut.pkg),
     ...archOut.checks, ...runDesignChecks(ctx, archOut.analyzed, config.design), ...runHygieneChecks(ctx, pkgOut.pkg, archOut.files),
     ...secOut.checks, ...runQualityWaveChecks(ctx), ...guardrailsOut.checks,
-    evaluateScanCompleteness(scanAccounting), ...verifyOut.checks, ratchetOut.check,
+    ...runFailureModeChecks(ctx), evaluateScanCompleteness(scanAccounting), ...verifyOut.checks, ratchetOut.check,
   ];
   return {
     checks,

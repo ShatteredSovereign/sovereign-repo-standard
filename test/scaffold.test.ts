@@ -67,7 +67,7 @@ describe("scaffoldRepo", () => {
     fs.mkdirSync(path.join(dir, "test"), { recursive: true });
     fs.writeFileSync(path.join(dir, "test", "basic.stress.test.ts"), "export {};\n");
     fs.writeFileSync(path.join(dir, "tsconfig.json"), JSON.stringify({ compilerOptions: { strict: true } }));
-    fs.writeFileSync(path.join(dir, "test", "redteam.test.ts"), "export {};\n");
+    fs.writeFileSync(path.join(dir, "test", "redteam.test.ts"), 'it("rejects malformed input", () => { expect(() => JSON.parse("{")).toThrow(); });\n');
     fs.mkdirSync(path.join(dir, "scripts"), { recursive: true });
     fs.writeFileSync(path.join(dir, "scripts", "benchmark.mjs"), "console.log('10 ms, 0 crashes');\n");
     fs.mkdirSync(path.join(dir, "docs"), { recursive: true });
