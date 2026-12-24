@@ -16,7 +16,7 @@ import { DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_SCAN_FILES, listRepoFilesSafe } fro
 import type { AuditOptions, AuditReport, AuditSummary, CheckResult } from "./types.js";
 
 /** Default tool version stamped when not explicitly supplied. */
-export const TOOL_VERSION = "0.1.0";
+export const TOOL_VERSION = "0.1.1";
 
 /**
  * Audit a local repository directory against the Sovereign public-repo standard.

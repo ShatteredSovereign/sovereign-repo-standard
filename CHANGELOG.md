@@ -2,6 +2,13 @@
 
 All notable changes to `sovereign-repo-standard` are documented here.
 
+## [0.1.1] - 2026-12-24
+
+- README: restore the npm install instructions (`npm install -D` / `npx`, plus a global install) with a link to the [npm package](https://www.npmjs.com/package/sovereign-repo-standard), and add npm, CI, and license badges. Issue templates suggest `npx sovereign-repo-standard feedback` again.
+- Bump the fallback `TOOL_VERSION` and the CLI fallback version to `0.1.1` so library callers and the CLI report the released version.
+- Re-record `docs/demo.gif` from a real run of 0.1.1 with the repository demo scripts.
+- Published from GitHub Actions through npm OIDC Trusted Publishing, with provenance.
+
 ## [0.1.0] - 2026-12-24
 
 - Initial implementation of `sovereign-repo-standard` CLI and library.
