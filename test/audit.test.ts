@@ -27,7 +27,7 @@ describe("auditRepo (unit & integration)", () => {
     expect(report.summary.failed).toBe(0);
     expect(report.summary.warnings).toBe(0);
     expect(report.summary.score).toBe(100);
-  });
+  }, 20_000);
 
   it("fails an empty directory with clear doc, package, workflow, and test findings", async () => {
     const dir = makeTmpDir();
@@ -141,7 +141,7 @@ describe("auditRepo (unit & integration)", () => {
     expect(formatReport(r1, "json")).toBe(formatReport(r2, "json"));
     expect(formatReport(r1, "text")).toContain("[PASS]");
     expect(formatReport(r1, "markdown")).toContain("| Status | Check | Path | Message |");
-  });
+  }, 20_000);
   it("handles github error, missing rulesets, partial rulesets, and disabled security settings", async () => {
     const dir = makeTmpDir();
     // 1. Invalid / missing slug

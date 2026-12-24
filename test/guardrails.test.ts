@@ -80,7 +80,7 @@ describe("guardrails composition: clean repositories", () => {
     expect(report.summary.warnings).toBe(0);
     expect(report.summary.failed).toBe(0);
     expect(report.summary.score).toBe(100);
-  });
+  }, 20_000);
 
   it("passes a clean fixture and reports the guardrails source in each message", async () => {
     const dir = makeRepo();

@@ -2,6 +2,14 @@
 
 All notable changes to `sovereign-repo-standard` are documented here.
 
+## [0.5.1] - 2026-12-24
+
+- Gave the multi-audit tests that run full audits of this repository (about 1 to 3 seconds each since the `sovereign-repo-guardrails` composition, and about 14 seconds for the 16 concurrent stress test) explicit 20 second timeouts, so slower CI runners no longer hit Vitest's 5 second default. The 16 concurrent stress test already had a 60 second timeout. No runtime behavior changed.
+- Replaced the wall-clock ceiling in the 1,200-file stress test (audit under 2 seconds) with a paired comparison: auditing 1,200 files may take at most 8x the time of auditing 300 files, plus 1 second. Since the guardrails composition that audit takes about 2.8 seconds on the Windows Node 22 CI runner, which failed `main` after the v0.5.0 merge.
+- Regenerated `docs/demo.gif` from the live 0.5.1 CLI output (65 checks, including the four composed guardrails checks).
+- Bumped the fallback `TOOL_VERSION` to `0.5.1`.
+- Refreshed `docs/BENCHMARK.md`, last recorded at v0.3.0, with a current run. The synthetic benchmark repos now score `passed=false` because their exported functions are unused, which the composed `guardrails.dead-exports` check fails; self-audit takes about 1.3 to 1.5 seconds with the composed checks.
+
 ## [0.5.0] - 2026-12-24
 
 - Composed [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) `^0.3.2` (first-party, zero dependencies) into every `audit` and `pr-gate` run through its public API, adding four checks:

@@ -170,7 +170,7 @@ describe("hygiene, verification, ratchet, and PR-gate", () => {
     expect(wfText).not.toContain("pull_request_target");
     expect(wfText).toContain("sovereign-repo-guardrails");
     expect(wfText).toContain("sovereign-repo-standard");
-  });
+  }, 20_000);
 
   it("handles ratchet and pr-gate CLI usage errors, dry-run text output, and --json cleanly", async () => {
     const badSub = makeIo();
