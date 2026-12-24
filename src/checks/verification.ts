@@ -183,7 +183,7 @@ function formatCoverageFloorCheck(
 }
 
 function checkRedTeamTests(ctx: CheckContext): CheckResult {
-  const testFiles = ctx.files.filter((f) => /^(?:test|tests)\//.test(f));
+  const testFiles = ctx.files.filter((f) => /^(?:test|tests|__tests__)\//.test(f) || /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(f));
   if (testFiles.some((f) => REDTEAM_FILE_RE.test(f))) {
     return {
       id: "verification.redteam-tests",

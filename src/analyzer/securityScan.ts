@@ -39,7 +39,7 @@ export interface InvisibleUnicodeResult {
 const SUSPICIOUS_UNICODE_RE = /[\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]|[\u{E0000}-\u{E007F}]/u;
 const TEXT_SCAN_EXT_RE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|md|yml|yaml|json|txt|html)$/i;
 const SRC_CODE_RE = /^src\/.*\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
-const TEST_CODE_RE = /^test\/.*\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
+const TEST_CODE_RE = /^(?:test|tests|__tests__)\/.*\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$|\.(?:test|spec)\.[cm]?[jt]sx?$/;
 
 /**
  * Scan untrusted text (e.g., extracted PDF/spreadsheet text, Markdown, comments)
