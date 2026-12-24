@@ -4,7 +4,7 @@ labels: [enhancement]
 body:
   - type: markdown
     attributes:
-      value: 'Tip: run `npx sovereign-repo-standard feedback --type feature` to draft a redacted request.'
+      value: 'Tip: run `sovereign-repo-standard feedback --type feature` to draft a redacted request.'
   - type: textarea
     id: problem
     attributes:

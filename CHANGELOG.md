@@ -14,3 +14,4 @@ All notable changes to `sovereign-repo-standard` are documented here.
 - Replaced em dashes in the README and CLI help text.
 - Hardened `feedback` redaction: values assigned to secret-looking names (`password=...`, `AWS_SECRET_ACCESS_KEY: ...`, `"apiKey": "..."`), secret command-line flags (`--password ...`, `--api-key=...`), and `scheme://user:password@host` URL credentials are now replaced before the issue URL is built.
 - Bounded the email and URL-credential redaction patterns so adversarial dash-heavy input is handled in linear time.
+- README: say plainly that the package is not on npm yet and show the GitHub install; fix a stray version suffix in the scope section. Issue templates no longer suggest `npx` before the npm release.
