@@ -1,5 +1,9 @@
 # sovereign-repo-standard
 
+[![npm](https://img.shields.io/npm/v/sovereign-repo-standard)](https://www.npmjs.com/package/sovereign-repo-standard)
+[![CI](https://github.com/ShatteredSovereign/sovereign-repo-standard/actions/workflows/ci.yml/badge.svg)](https://github.com/ShatteredSovereign/sovereign-repo-standard/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Dependency-free TypeScript CLI and library that encodes, audits, and scaffolds repositories against a senior-grade open-source release standard.
 
 Built as the shared quality baseline behind the Sovereign public repository suite: zero runtime dependencies, deterministic JSON output, symlink-safe filesystem inspection, OIDC Trusted Publishing checks, and one-command scaffolding for missing repository standards.
@@ -20,22 +24,18 @@ Recorded from a real run of the built CLI. See [docs/BENCHMARK.md](docs/BENCHMAR
 
 Requires Node.js `>=22.12.0`.
 
-`sovereign-repo-standard` is not on npm yet. Until the first npm release, install it from GitHub:
-
-```sh
-npm install -D github:ShatteredSovereign/sovereign-repo-standard
-```
-
-Once it is published, install from npm:
+From [npm](https://www.npmjs.com/package/sovereign-repo-standard):
 
 ```sh
 npm install -D sovereign-repo-standard
+npx sovereign-repo-standard audit .
 ```
 
-Or run it from a checkout after `npm ci && npm run build`:
+Or install it globally:
 
 ```sh
-node dist/bin.js audit .
+npm install -g sovereign-repo-standard
+sovereign-repo-standard audit .
 ```
 
 ## Usage
