@@ -6,6 +6,7 @@ export default defineConfig({
     include: ["test/**/*.test.ts"],
     coverage: {
       provider: "v8",
+      reporter: ["text", "json", "json-summary", "html"],
       include: ["src/**/*.ts"],
       exclude: ["src/bin.ts"],
       thresholds: {

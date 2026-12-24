@@ -9,6 +9,7 @@ All notable changes to `sovereign-repo-standard` are documented here.
 - Added the informative `cli.zero-telemetry-update` check for the optional zero-telemetry update UX (offline build-age hint and opt-in `update` command). It passes when detected and reports skip otherwise, so repositories that ship only the required manual `check-update` keep their score. The checklist item for CLI UX now mentions it.
 - Documented `src/selfUpdate.ts` in `sovereign-standard.json` `security.allowChildProcess`, because the opt-in `update` command spawns the detected package manager.
 - Fixed an inaccuracy in the README reference list and the `.pdf` cross-hint: `sovereign-pdf-extract` has one runtime dependency (`pdfjs-dist`), so neither describes it as dependency-free anymore.
+- Fixed the strict PR gate on this repository: the new tests pushed `coverage/coverage-final.json` past the 1 MiB bounded-read limit (about 1.05 MB), so `verification.per-file-coverage` warned that it could not parse the report. The coverage run now also writes `coverage/coverage-summary.json` (about 16 KB), which the per-file coverage check reads first.
 - Bumped the fallback `TOOL_VERSION` to `0.6.0`, regenerated `docs/demo.gif` from the live 0.6.0 CLI output (66 checks, including the new informative `cli.zero-telemetry-update` check), and refreshed `docs/BENCHMARK.md`.
 
 ## [0.5.1] - 2026-12-24
