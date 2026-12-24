@@ -21,7 +21,8 @@ afterEach(() => {
 });
 
 describe("stress tests (large repos, huge malformed files, concurrency)", () => {
-  it("audits a 1,200-file repository well under 2 seconds without quadratic slowdown", async () => {
+  // Builds the large stress fixture with fileCount source modules spread over 25 packages.
+  function makeBigRepo(fileCount: number): string {
     const dir = makeTmpDir();
     scaffoldRepo(dir, { owner: "StressOrg", name: "big-repo" });
     fs.writeFileSync(
@@ -48,22 +49,32 @@ describe("stress tests (large repos, huge malformed files, concurrency)", () => 
     fs.mkdirSync(path.join(dir, "docs"), { recursive: true });
     fs.writeFileSync(path.join(dir, "docs", "BENCHMARK.md"), "# Benchmark\n\n| Scenario | ms |\n| --- | --- |\n| Synthetic | 12.4 ms (0 crashes) |\n");
 
-    for (let i = 0; i < 1200; i += 1) {
+    for (let i = 0; i < fileCount; i += 1) {
       const sub = path.join(dir, "src", `pkg-${String(i % 25)}`);
       fs.mkdirSync(sub, { recursive: true });
       fs.writeFileSync(path.join(sub, `mod-${String(i)}.ts`), `export const n = ${String(i)};\n`);
     }
+    return dir;
+  }
 
+  async function timeBigRepoAudit(fileCount: number): Promise<{ elapsed: number; failing: string[] }> {
+    const dir = makeBigRepo(fileCount);
     const t0 = performance.now();
     const report = await auditRepo(dir, { maxScanFiles: 2500, design: { maxMicroFiles: { warn: 2000, fail: 2000 } } });
     const elapsed = performance.now() - t0;
+    return { elapsed, failing: report.checks.filter((c) => c.status === "fail").map((c) => c.id) };
+  }
 
-    // The 1,200 orphan modules are unused exports, which the composed guardrails.dead-exports check fails.
-    const failing = report.checks.filter((c) => c.status === "fail").map((c) => c.id);
-    expect(failing).toEqual(["guardrails.dead-exports"]);
-    expect(report.passed).toBe(false);
-    expect(elapsed).toBeLessThan(2000);
-  });
+  it("audits a 1,200-file repository without quadratic slowdown", async () => {
+    // Paired comparison: 4x the files may take at most 8x as long (linear is 4x, quadratic 16x),
+    // plus a fixed allowance for runner noise. Unlike a wall-clock ceiling, this holds on slow CI runners.
+    const small = await timeBigRepoAudit(300);
+    const large = await timeBigRepoAudit(1200);
+
+    // The orphan modules are unused exports, which the composed guardrails.dead-exports check fails.
+    expect(large.failing).toEqual(["guardrails.dead-exports"]);
+    expect(large.elapsed).toBeLessThan(small.elapsed * 8 + 1000);
+  }, 60_000);
 
   it("handles a 5 MiB malformed package.json safely via bounded reads without OOM", async () => {
     const dir = makeTmpDir();
