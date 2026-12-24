@@ -83,7 +83,7 @@ function readPkgDefaults(rootDir: string): { readonly name?: string; readonly ow
     const owner = slug?.split("/")[0] || undefined;
     return { ...(name !== undefined ? { name } : {}), ...(owner !== undefined ? { owner } : {}) };
   } catch {
-    // Malformed package.json falls back to directory name and explicit options.
+    // intentional-fallback: malformed package.json falls back to directory name and explicit options.
     return {};
   }
 }

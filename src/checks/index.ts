@@ -8,6 +8,7 @@ export { runArchitectureChecks } from "./architecture.js";
 export { runCliAndReproChecks } from "./cliAndRepro.js";
 export { runDesignChecks } from "./design.js";
 export { runDocsChecks } from "./docs.js";
+export { runFailureModeChecks } from "./failureModes.js";
 export { runGitHubChecks } from "./github.js";
 export { runHygieneChecks } from "./hygiene.js";
 export { extractRepoSlug, runPackageJsonChecks } from "./packageJson.js";

@@ -261,6 +261,7 @@ function readDirSorted(w: WalkContext, realDir: string): fs.Dirent[] {
   try {
     return fs.readdirSync(realDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
   } catch {
+    // intentional-fallback: unreadable directory is recorded in w.unreadableDirs so scan completeness fails closed.
     w.unreadableDirs.push(toPosixRel(w.canonicalRoot, realDir) || ".");
     return [];
   }

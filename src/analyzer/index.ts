@@ -7,6 +7,9 @@
 export { measureFunctionBody } from "./bodyComplexity.js";
 export { analyzeDesignFile } from "./designScan.js";
 export type { ApiLeakageIssue, DesignFileSummary, PassthroughWrapper } from "./designScan.js";
+export { findFailOpenCatches } from "./failOpenScan.js";
+export type { FailureModeHit } from "./failOpenScan.js";
+export { findUnsafeGitLsFiles } from "./gitScopeScan.js";
 export { findExplicitAny, findProcessExitCalls, findSwallowedCatches } from "./hygieneScan.js";
 export { analyzeImportGraph, extractRelativeImports } from "./importGraph.js";
 export type { ImportGraphResult } from "./importGraph.js";

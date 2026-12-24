@@ -149,7 +149,7 @@ if (!report.passed) {
   - `--no-guardrails` skips all four checks (reported as `skip`). `auditRepo(dir, { guardrails: { disabled, staged, auditRunner } })` exposes the same options to library callers.
   - sovereign-repo-guardrails 0.4.1 has no `--base` diff mode, so there is no `--base` flag to forward; `--staged` is its only change-scoped mode. guardrails stays available as a standalone fast PR/diff gate.
 
-- **Verification & Ratchet**: `test:coverage` script, per-file line coverage floor when coverage JSON is present (warn < 70%, fail < 50%), red-team/hostile-input tests, reproducible `scripts/benchmark.*` + `docs/BENCHMARK.md` evidence, live `smoke` play-test script, and `.sovereign-ratchet.json` no-regression checks.
+- **Verification & Ratchet**: `test:coverage` script, per-file line coverage floor when coverage JSON is present (warn < 70%, fail < 50%), red-team/hostile-input tests, reproducible `scripts/benchmark.*` + `docs/BENCHMARK.md` evidence, live `smoke` play-test script, `.sovereign-ratchet.json` no-regression checks, and deterministic institutional failure-mode gates (`architecture.fail-open-fallback`, `verification.git-scope-hygiene`, `verification.fault-injection-tests`) documented in the [Failure-Mode Registry](docs/FAILURE_MODES.md).
 
 - **Docs & Issue Templates**: `README.md` (usage/install presence), `LICENSE`, `SECURITY.md` (private vulnerability reporting), `CONTRIBUTING.md`, `CHANGELOG.md`, `.github/ISSUE_TEMPLATE/{bug_report,feature_request,config}.yml`.
 - **`package.json` Hygiene**: metadata, `engines.node`, `files` allowlist, `exports`, verification scripts, lean runtime dependency count, and zero `preinstall`/`install`/`postinstall` hooks.
