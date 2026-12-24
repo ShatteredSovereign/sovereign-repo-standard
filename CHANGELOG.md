@@ -12,3 +12,5 @@ All notable changes to `sovereign-repo-standard` are documented here.
 - Added a recorded terminal demo (`docs/demo.gif`, reproducible with `node scripts/demo.mjs | python3 scripts/render-demo-gif.py docs/demo.gif`) embedded in the README.
 - Pinned GitHub Actions to commit SHAs and made the release workflow check that the `v*` tag matches the `package.json` version before publishing with npm provenance.
 - Replaced em dashes in the README and CLI help text.
+- Hardened `feedback` redaction: values assigned to secret-looking names (`password=...`, `AWS_SECRET_ACCESS_KEY: ...`, `"apiKey": "..."`), secret command-line flags (`--password ...`, `--api-key=...`), and `scheme://user:password@host` URL credentials are now replaced before the issue URL is built.
+- Bounded the email and URL-credential redaction patterns so adversarial dash-heavy input is handled in linear time.
