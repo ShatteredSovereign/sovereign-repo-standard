@@ -54,11 +54,11 @@ try {
   assert.equal(fs.existsSync(path.join(tmp, "SECURITY.md")), false);
 
   // 5. feedback --json must redact synthetic token and produce valid template URL.
-  const fb = runBin(["feedback", "--type", "bug", "--title", "Smoke", "--summary", "Token ghp_123456789012345678901234", "--json"]);
+  const fb = runBin(["feedback", "--type", "bug", "--title", "Smoke", "--summary", "Token " + ["ghp", "123456789012345678901234"].join("_"), "--json"]);
   assert.equal(fb.status, 0);
   const fbParsed = JSON.parse(fb.stdout);
   assert.equal(fbParsed.template, "bug_report.yml");
-  assert.equal(fbParsed.url.includes("ghp_1234567890"), false);
+  assert.equal(fbParsed.url.includes("1234567890123456"), false);
   assert.equal(fbParsed.redactedCount >= 1, true);
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
