@@ -20,14 +20,22 @@ Recorded from a real run of the built CLI. See [docs/BENCHMARK.md](docs/BENCHMAR
 
 Requires Node.js `>=22.12.0`.
 
+`sovereign-repo-standard` is not on npm yet. Until the first npm release, install it from GitHub:
+
+```sh
+npm install -D github:ShatteredSovereign/sovereign-repo-standard
+```
+
+Once it is published, install from npm:
+
 ```sh
 npm install -D sovereign-repo-standard
 ```
 
-Or run directly:
+Or run it from a checkout after `npm ci && npm run build`:
 
 ```sh
-npx sovereign-repo-standard audit .
+node dist/bin.js audit .
 ```
 
 ## Usage
@@ -103,7 +111,7 @@ See [docs/BENCHMARK.md](docs/BENCHMARK.md) for measured timings, peak memory, an
 
 ## Scope & Known Limits
 
-- **Not a git-history secret scanner**: `workflows.no-leaked-secrets` checks workflow YAML files for obvious hardcoded token prefixes, not full repository history or entropy scanning. Use [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) v0.3.2:  for secret scanning and pre-commit guardrails.
+- **Not a git-history secret scanner**: `workflows.no-leaked-secrets` checks workflow YAML files for obvious hardcoded token prefixes, not full repository history or entropy scanning. Use [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) for secret scanning and pre-commit guardrails.
 - **Static YAML & source heuristics**: workflow and CLI checks intentionally avoid executing untrusted repository code or heavy YAML/AST parsers so auditing untrusted repos stays fast, dependency-free, and safe against ReDoS. Unusual YAML anchors or dynamically constructed CLI flags may require manual review.
 - **Zero-network by default**: `audit` and `init` never make network calls unless `--github` is explicitly passed; `check-update` only runs when manually invoked.
 

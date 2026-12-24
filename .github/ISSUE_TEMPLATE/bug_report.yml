@@ -4,7 +4,7 @@ labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: 'Tip: run `npx sovereign-repo-standard feedback --type bug` to draft a redacted report. Do not paste API keys, tokens, passwords, or private data. Security issues belong in private vulnerability reporting.'
+      value: 'Tip: run `sovereign-repo-standard feedback --type bug` to draft a redacted report. Do not paste API keys, tokens, passwords, or private data. Security issues belong in private vulnerability reporting.'
   - type: textarea
     id: what-happened
     attributes:
