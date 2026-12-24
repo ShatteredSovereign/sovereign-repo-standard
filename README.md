@@ -164,6 +164,11 @@ See [docs/BENCHMARK.md](docs/BENCHMARK.md) for measured timings, peak memory, an
 
 If `sovereign-repo-standard` is useful to you, please consider starring the repository on GitHub or filing a bug report / feature request via `sovereign-repo-standard feedback`.
 
+
+## Style Guide
+
+See [docs/STYLE-GUIDE.md](docs/STYLE-GUIDE.md) for the shared Sovereign public repository brand, README, CLI, and quality-gate conventions.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
