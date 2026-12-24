@@ -76,7 +76,7 @@ export function hintForUnsupportedTargetPath(targetPath: string): string | null 
   if (ext === ".pdf") {
     return (
       `Note: "${targetPath}" is a PDF file, not a repository directory. ` +
-      `For dependency-free PDF text extraction, see ${SIBLING_REPOS.pdfExtract.name}: ${SIBLING_REPOS.pdfExtract.url}`
+      `For PDF text extraction, see ${SIBLING_REPOS.pdfExtract.name}: ${SIBLING_REPOS.pdfExtract.url}`
     );
   }
   if (OOXML_EXTENSIONS.has(ext)) {

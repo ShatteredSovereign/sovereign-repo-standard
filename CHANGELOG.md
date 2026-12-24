@@ -2,6 +2,15 @@
 
 All notable changes to `sovereign-repo-standard` are documented here.
 
+## [0.6.0] - 2026-12-24
+
+- Added an offline build-age hint: `TOOL_RELEASE_DATE` (`2026-12-24`) is baked into the build, and once a build is more than 90 days old, interactive terminals get one neutral stderr line suggesting `sovereign-repo-standard check-update`. It makes zero network calls, starts no background watcher, and writes no state files. It is suppressed when stderr is not a TTY, in CI, with `--json`, `--format=json`, or `--quiet`, and when `NO_UPDATE_NOTIFIER` is set. Malformed release dates fall back to silence. The pure helpers `buildAgeHintLine`, `buildAgeDays`, and `parseIsoDateUtc` accept injected dates, TTY state, argv, and env.
+- Added an explicit opt-in `update` command and `check-update --apply`, both with `--dry-run`. npm is queried only when the user runs `check-update` or `update`. The install mode is detected from the resolved script path: global npm, pnpm, yarn, or bun installs are upgraded with that package manager through `execFileSync` with an argument array and no shell; project-local `node_modules`, `npx` caches, source checkouts, and unknown layouts are never modified and instead print the exact upgrade command. `--json` output stays machine-readable and adds an `update` object when an upgrade was considered.
+- Added the informative `cli.zero-telemetry-update` check for the optional zero-telemetry update UX (offline build-age hint and opt-in `update` command). It passes when detected and reports skip otherwise, so repositories that ship only the required manual `check-update` keep their score. The checklist item for CLI UX now mentions it.
+- Documented `src/selfUpdate.ts` in `sovereign-standard.json` `security.allowChildProcess`, because the opt-in `update` command spawns the detected package manager.
+- Fixed an inaccuracy in the README reference list and the `.pdf` cross-hint: `sovereign-pdf-extract` has one runtime dependency (`pdfjs-dist`), so neither describes it as dependency-free anymore.
+- Bumped the fallback `TOOL_VERSION` to `0.6.0`, regenerated `docs/demo.gif` from the live 0.6.0 CLI output (66 checks, including the new informative `cli.zero-telemetry-update` check), and refreshed `docs/BENCHMARK.md`.
+
 ## [0.5.1] - 2026-12-24
 
 - Gave the multi-audit tests that run full audits of this repository (about 1 to 3 seconds each since the `sovereign-repo-guardrails` composition, and about 14 seconds for the 16 concurrent stress test) explicit 20 second timeouts, so slower CI runners no longer hit Vitest's 5 second default. The 16 concurrent stress test already had a 60 second timeout. No runtime behavior changed.

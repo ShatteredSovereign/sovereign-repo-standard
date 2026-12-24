@@ -18,7 +18,7 @@ Recorded from a real run of the built CLI. See [docs/BENCHMARK.md](docs/BENCHMAR
 - [sovereign-llm-stream-parsers](https://github.com/ShatteredSovereign/sovereign-llm-stream-parsers) v0.6.0: zero-dependency LLM stream parsers
 - [sovereign-ooxml-text-extract](https://github.com/ShatteredSovereign/sovereign-ooxml-text-extract) v0.3.0: dependency-free OOXML text extractor
 - [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) v0.3.2: pre-commit & git-history secret guardrails
-- [sovereign-pdf-extract](https://github.com/ShatteredSovereign/sovereign-pdf-extract) v0.1.1: dependency-free PDF text extractor
+- [sovereign-pdf-extract](https://github.com/ShatteredSovereign/sovereign-pdf-extract) v0.1.1: PDF text extractor built on one runtime dependency (`pdfjs-dist`)
 
 ## Install
 
@@ -81,9 +81,21 @@ sovereign-repo-standard checklist
 # Manual-only update check (zero automatic/background network calls)
 sovereign-repo-standard check-update --json
 
+# Explicit opt-in update: upgrades global installs only; previews with --dry-run
+sovereign-repo-standard update --dry-run
+sovereign-repo-standard update
+sovereign-repo-standard check-update --apply
+
 # Draft a redacted bug report or feature request URL
 sovereign-repo-standard feedback --type bug --title "Short summary"
 ```
+
+### Zero-telemetry updates
+
+Nothing runs in the background and nothing phones home. Two opt-in features help users stay current without telemetry:
+
+- **Offline build-age hint**: the release date is baked into the build (`TOOL_RELEASE_DATE`). When a build is more than 90 days old, interactive terminals get one neutral line on stderr, for example `Note: sovereign-repo-standard 0.6.0 is over 90 days old. Run "sovereign-repo-standard check-update" to check npm.` It makes zero network calls, starts no watcher, and writes no state file. It is suppressed when stderr is not a TTY, when `CI` is set, with `--json`, `--format=json`, or `--quiet`, and when `NO_UPDATE_NOTIFIER` is set.
+- **Explicit `update` command**: `sovereign-repo-standard update` (or `check-update --apply`) queries npm only because you ran it. It detects how the CLI was installed. Global npm, pnpm, yarn, or bun installs are upgraded with that package manager, spawned without a shell. Project-local `node_modules` installs, `npx` caches, source checkouts, and unknown layouts are never modified, so lockfiles stay untouched; the exact command to run is printed instead (`npm install -D sovereign-repo-standard@latest`, `npx sovereign-repo-standard@latest`, and so on). `--dry-run` previews the command without running it. With `--json`, the result adds an `update` object (`installMode`, `packageManager`, `upgradeCommand`, `applied`, `dryRun`).
 
 Exit codes:
 - `0`: audit passed (or command succeeded)
@@ -136,7 +148,7 @@ if (!report.passed) {
 - **Docs & Issue Templates**: `README.md` (usage/install presence), `LICENSE`, `SECURITY.md` (private vulnerability reporting), `CONTRIBUTING.md`, `CHANGELOG.md`, `.github/ISSUE_TEMPLATE/{bug_report,feature_request,config}.yml`.
 - **`package.json` Hygiene**: metadata, `engines.node`, `files` allowlist, `exports`, verification scripts, lean runtime dependency count, and zero `preinstall`/`install`/`postinstall` hooks.
 - **CI & OIDC Workflows**: cross-platform `ci.yml`, OIDC Trusted Publishing (`id-token: write`, no legacy `NPM_TOKEN`), explicit `permissions:`, deterministic `npm ci`, pinned GitHub Actions (no `@main`/`@latest`), and inline secret literal detection.
-- **CLI UX & Reproducibility**: `--json`, manual `check-update`, `feedback` support for CLI packages, automated tests, reproducible benchmark/stress coverage, `.gitignore`, and `.editorconfig`.
+- **CLI UX & Reproducibility**: `--json`, manual `check-update`, `feedback` support, plus the informative `cli.zero-telemetry-update` check (optional offline build-age hint and opt-in `update` command; reported as skip, never warn, when absent) for CLI packages, automated tests, reproducible benchmark/stress coverage, `.gitignore`, and `.editorconfig`.
 - **Optional GitHub Metadata (`--github`)**: verifies Secret Scanning, Push Protection, and active branch + tag rulesets via `gh api`.
 
 ### Library API: Pre-LLM Untrusted Text Scanning
@@ -190,7 +202,7 @@ See [docs/BENCHMARK.md](docs/BENCHMARK.md) for measured timings, peak memory, an
 - **Not a git-history secret scanner**: `workflows.no-leaked-secrets` checks workflow YAML files for obvious hardcoded token prefixes, not full repository history or entropy scanning. Since v0.5.0 every audit runs the [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) secret scan (`guardrails.secrets`), which reads current files, not git history; it inherits that scanner's documented limits (for example encoded or split keys).
 - **Static YAML & source heuristics**: workflow and CLI checks intentionally avoid executing untrusted repository code or heavy YAML/AST parsers so auditing untrusted repos stays fast, dependency-free, and safe against ReDoS. Unusual YAML anchors or dynamically constructed CLI flags may require manual review.
 - **Deterministic static analysis, not full semantic review**: structural complexity, Ousterhout design heuristics, invisible-Unicode detection, and multi-signal/n-gram prompt-injection scanning block stealth attacks, slop, and sabotage deterministically without an LLM, but a polite, syntactically clean PR that subtly breaks domain logic with ordinary prose still requires tests and human/semantic review.
-- **Zero-network by default**: `audit` and `init` never make network calls unless `--github` is explicitly passed; `check-update` only runs when manually invoked.
+- **Zero-network by default**: `audit` and `init` never make network calls unless `--github` is explicitly passed; `check-update` and `update` only contact npm when manually invoked. The offline build-age hint never contacts the network.
 
 ## Star & Feedback
 

@@ -13,13 +13,14 @@
 import * as fs from "node:fs";
 import { auditRepo, TOOL_VERSION } from "./audit.js";
 import { PUBLIC_REPO_CHECKLIST } from "./checklist.js";
-import { checkForUpdate } from "./checkUpdate.js";
 import type { FetchLike } from "./checkUpdate.js";
 import { hintForUnknownCommand, hintForUnsupportedTargetPath } from "./crossHints.js";
 import { buildFeedbackDraft, REPO_URL } from "./feedback.js";
 import { formatReport } from "./format.js";
 import type { ReportFormat } from "./format.js";
 import { handlePrGateCommand, handleRatchetCommand } from "./cliCommands.js";
+import { handleUpdateCommand } from "./updateCommand.js";
+import type { CommandRunner } from "./updateCommand.js";
 import { scaffoldRepo } from "./scaffold.js";
 import type { FeedbackType, GhCommandRunner } from "./types.js";
 
@@ -32,6 +33,10 @@ export interface CliIo {
   readonly version?: string;
   readonly fetchFn?: FetchLike;
   readonly ghRunner?: GhCommandRunner;
+  /** Path of the running CLI script, used to detect the install mode. */
+  readonly scriptPath?: string;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly commandRunner?: CommandRunner;
 }
 
 /** Return true only when interactive human output is appropriate. */
@@ -54,7 +59,8 @@ export function renderUsage(version: string, interactiveFooter: boolean): string
     "  sovereign-repo-standard ratchet init [dir] [--force] [--dry-run] [--json]",
     "  sovereign-repo-standard init [dir] [--owner <org>] [--name <repo>] [--pr-gate] [--force] [--dry-run] [--json]",
     "  sovereign-repo-standard checklist [--json]",
-    "  sovereign-repo-standard check-update [--json]",
+    "  sovereign-repo-standard check-update [--apply] [--dry-run] [--json]",
+    "  sovereign-repo-standard update [--dry-run] [--json]",
     "  sovereign-repo-standard feedback [--type bug|feature] [--title <text>] [--summary <text>] [--json]",
     "  sovereign-repo-standard --version",
     "  sovereign-repo-standard --help",
@@ -104,7 +110,8 @@ function getCommandHandler(command: string): CommandHandler | null {
     ratchet: handleRatchetCommand,
     init: (args, io) => handleInit(args, io),
     checklist: (args, io) => handleChecklist(args, io),
-    "check-update": handleCheckUpdate,
+    "check-update": (args, io, version) => handleUpdateCommand("check-update", args, io, version),
+    update: (args, io, version) => handleUpdateCommand("update", args, io, version),
     feedback: handleFeedback,
   };
   return table[command] ?? null;
@@ -210,32 +217,6 @@ function handleChecklist(args: readonly string[], io: CliIo): number {
     lines.push(`  ${item.requirement}`);
   }
   io.stdout(lines.join("\n") + "\n");
-  return 0;
-}
-
-async function handleCheckUpdate(args: readonly string[], io: CliIo, version: string): Promise<number> {
-  const json = args.includes("--json");
-  const result = await checkForUpdate({
-    currentVersion: version,
-    ...(io.fetchFn !== undefined ? { fetchFn: io.fetchFn } : {}),
-  });
-
-  if (json) {
-    io.stdout(JSON.stringify(result, null, 2) + "\n");
-    return result.error ? 1 : 0;
-  }
-
-  if (result.error) {
-    io.stderr(`Update check failed: ${result.error}\n`);
-    return 1;
-  }
-  if (result.updateAvailable && result.latestVersion) {
-    io.stdout(
-      `Update available: ${result.currentVersion} -> ${result.latestVersion}\nRun: npm install -g ${result.packageName}@latest\n`,
-    );
-  } else {
-    io.stdout(`${result.packageName} ${result.currentVersion} is up to date.\n`);
-  }
   return 0;
 }
 

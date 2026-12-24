@@ -48,7 +48,7 @@ export const PUBLIC_REPO_CHECKLIST: readonly ChecklistItem[] = [
     stage: "cli",
     title: "Clean CLI UX, manual check-update, and redacted feedback",
     requirement:
-      "Provide deterministic --json output, manual-only check-update, redacted feedback command synced to issue templates, Star/Feedback links only in interactive --help/feedback (zero CI/pipe/JSON noise), and neutral stderr cross-hints only on real mismatch error paths.",
+      "Provide deterministic --json output, manual-only check-update, redacted feedback command synced to issue templates, Star/Feedback links only in interactive --help/feedback (zero CI/pipe/JSON noise), and neutral stderr cross-hints only on real mismatch error paths. Optional, recommended for CLIs: zero-telemetry update UX with an offline build-age hint on interactive stderr and an explicit opt-in update / check-update --apply command that never modifies project-local installs.",
   },
   {
     id: "reproducible-benchmark",
