@@ -2,10 +2,13 @@
 
 All notable changes to `sovereign-repo-standard` are documented here.
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-24
 
-- Initial local implementation of `sovereign-repo-standard` CLI and library.
+- Initial implementation of `sovereign-repo-standard` CLI and library.
 - Added deterministic local repository auditing (docs, `package.json`, CI/OIDC workflows, CLI UX, reproducibility) and optional `--github` ruleset/security verification.
 - Added `init` / `audit --fix` scaffolding with `--dry-run` and symlink-safe containment.
 - Added manual-only `check-update`, redacted `feedback` command synced to GitHub issue templates, and neutral stderr diagnostic cross-hints.
 - Added unit, integration, stress, and red-team test suites plus reproducible benchmark script.
+- Added a recorded terminal demo (`docs/demo.gif`, reproducible with `node scripts/demo.mjs | python3 scripts/render-demo-gif.py docs/demo.gif`) embedded in the README.
+- Pinned GitHub Actions to commit SHAs and made the release workflow check that the `v*` tag matches the `package.json` version before publishing with npm provenance.
+- Replaced em dashes in the README and CLI help text.

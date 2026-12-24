@@ -2,15 +2,19 @@
 
 Dependency-free TypeScript CLI and library that encodes, audits, and scaffolds repositories against a senior-grade open-source release standard.
 
-Built as the shared quality baseline behind the Sovereign public repository suite — zero runtime dependencies, deterministic JSON output, symlink-safe filesystem inspection, OIDC Trusted Publishing checks, and one-command scaffolding for missing repository standards.
+Built as the shared quality baseline behind the Sovereign public repository suite: zero runtime dependencies, deterministic JSON output, symlink-safe filesystem inspection, OIDC Trusted Publishing checks, and one-command scaffolding for missing repository standards.
+
+![Terminal demo: self-audit scoring 100/100, auditing a minimal repo that fails with remediation hints, scaffolding the missing standard files with init and re-auditing, neutral cross-hints that point a .pdf input to sovereign-pdf-extract and the secrets command to sovereign-repo-guardrails, the benchmark and stress report, a feedback draft with a synthetic token and home path redacted, and the unit, stress and red-team tests passing](https://raw.githubusercontent.com/ShatteredSovereign/sovereign-repo-standard/main/docs/demo.gif)
+
+Recorded from a real run of the built CLI. See [docs/BENCHMARK.md](docs/BENCHMARK.md) for the reproducible benchmark and hostile-input stress results.
 
 ## Reference Implementations
 
-- [sovereign-mcp-auditor](https://github.com/ShatteredSovereign/sovereign-mcp-auditor) — MCP server security auditor
-- [sovereign-llm-stream-parsers](https://github.com/ShatteredSovereign/sovereign-llm-stream-parsers) — zero-dependency LLM stream parsers
-- [sovereign-ooxml-text-extract](https://github.com/ShatteredSovereign/sovereign-ooxml-text-extract) — dependency-free OOXML text extractor
-- [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) — pre-commit & git-history secret guardrails
-- [sovereign-pdf-extract](https://github.com/ShatteredSovereign/sovereign-pdf-extract) — dependency-free PDF text extractor
+- [sovereign-mcp-auditor](https://github.com/ShatteredSovereign/sovereign-mcp-auditor) v0.3.1: MCP server security auditor
+- [sovereign-llm-stream-parsers](https://github.com/ShatteredSovereign/sovereign-llm-stream-parsers) v0.6.0: zero-dependency LLM stream parsers
+- [sovereign-ooxml-text-extract](https://github.com/ShatteredSovereign/sovereign-ooxml-text-extract) v0.3.0: dependency-free OOXML text extractor
+- [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) v0.3.2: pre-commit & git-history secret guardrails
+- [sovereign-pdf-extract](https://github.com/ShatteredSovereign/sovereign-pdf-extract) v0.1.1: dependency-free PDF text extractor
 
 ## Install
 
@@ -99,7 +103,7 @@ See [docs/BENCHMARK.md](docs/BENCHMARK.md) for measured timings, peak memory, an
 
 ## Scope & Known Limits
 
-- **Not a git-history secret scanner**: `workflows.no-leaked-secrets` checks workflow YAML files for obvious hardcoded token prefixes, not full repository history or entropy scanning. Use [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) for secret scanning and pre-commit guardrails.
+- **Not a git-history secret scanner**: `workflows.no-leaked-secrets` checks workflow YAML files for obvious hardcoded token prefixes, not full repository history or entropy scanning. Use [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) v0.3.2:  for secret scanning and pre-commit guardrails.
 - **Static YAML & source heuristics**: workflow and CLI checks intentionally avoid executing untrusted repository code or heavy YAML/AST parsers so auditing untrusted repos stays fast, dependency-free, and safe against ReDoS. Unusual YAML anchors or dynamically constructed CLI flags may require manual review.
 - **Zero-network by default**: `audit` and `init` never make network calls unless `--github` is explicitly passed; `check-update` only runs when manually invoked.
 
@@ -109,4 +113,4 @@ If `sovereign-repo-standard` is useful to you, please consider starring the repo
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).

@@ -41,7 +41,7 @@ export function showInteractiveFooter(io: CliIo): boolean {
 /** Render CLI usage text, including Star + Feedback links ONLY in interactive non-CI mode. */
 export function renderUsage(version: string, interactiveFooter: boolean): string {
   const lines = [
-    `sovereign-repo-standard ${version} — audit and scaffold repositories against a senior-grade open-source bar.`,
+    `sovereign-repo-standard ${version}: audit and scaffold repositories against a senior-grade open-source bar.`,
     "",
     "Usage:",
     "  sovereign-repo-standard audit [dir] [--json] [--format text|json|markdown] [--strict] [--fix] [--dry-run] [--github] [--repo owner/name]",
