@@ -106,4 +106,37 @@ describe("red-team security & evasion tests", () => {
     expect(res.text).not.toContain("alice@example.com");
     expect(res.count).toBeGreaterThanOrEqual(6);
   });
+
+  it("redacts secret assignments, secret flags, and URL credentials", () => {
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      ["password=hunter2", "password=[REDACTED_SECRET]"],
+      ["AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMIK7MDENGbPxRfiCYEXAMPLEKEY", "AWS_SECRET_ACCESS_KEY=[REDACTED_SECRET]"],
+      ['{"apiKey": "abc 123", "name": "ok"}', '{"apiKey": "[REDACTED_SECRET]", "name": "ok"}'],
+      ["client_secret: 'xyz'", "client_secret: '[REDACTED_SECRET]'"],
+      ['DB_PASSWORD: "a b\\"c" end', 'DB_PASSWORD: "[REDACTED_SECRET]" end'],
+      ["run --password swordfish --verbose", "run --password [REDACTED_SECRET] --verbose"],
+      ["npx tool --api-key=zzz999", "npx tool --api-key=[REDACTED_SECRET]"],
+      ["clone https://user:p4ssw0rd@github.com/x/y.git", "clone https://user:[REDACTED_SECRET]@github.com/x/y.git"],
+    ];
+    for (const [input, expected] of cases) {
+      const res = redactText(input, "/home/nobody");
+      expect(res.text).toBe(expected);
+      expect(res.count).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it("leaves ordinary words that merely contain a secret word alone", () => {
+    for (const input of ["tokenizer: enabled", "the secret sauce is good", "password=[REDACTED_SECRET]"]) {
+      expect(redactText(input, "/home/nobody")).toEqual({ text: input, count: 0 });
+    }
+  });
+
+  it("redacts adversarial dash and quote inputs in linear time", () => {
+    const inputs = ["a-".repeat(100_000), "a.".repeat(100_000) + "@", "password: " + "'".repeat(200_000)];
+    for (const input of inputs) {
+      const t0 = performance.now();
+      redactText(input, "/home/nobody");
+      expect(performance.now() - t0).toBeLessThan(1000);
+    }
+  });
 });

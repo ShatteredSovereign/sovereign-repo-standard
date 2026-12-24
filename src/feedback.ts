@@ -28,8 +28,39 @@ const SECRET_PATTERNS: readonly { readonly regex: RegExp; readonly replacement: 
   { regex: /\bsk-[A-Za-z0-9_-]{20,}\b/g, replacement: "[REDACTED_API_KEY]" },
   { regex: /\bAKIA[0-9A-Z]{16}\b/g, replacement: "[REDACTED_AWS_KEY]" },
   { regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}\b/gi, replacement: "Bearer [REDACTED_TOKEN]" },
-  { regex: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, replacement: "[REDACTED_EMAIL]" },
+  { regex: /\b[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,255}\.[A-Za-z]{2,24}\b/g, replacement: "[REDACTED_EMAIL]" },
 ];
+
+/**
+ * Names whose assigned value is treated as a secret, e.g. `password=...`,
+ * `AWS_SECRET_ACCESS_KEY: ...`, `"apiKey": "..."`, `--token ...`.
+ */
+const SECRET_WORD = "(?<![A-Za-z])(?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|passphrase|pwd|credential|private[_-]?key)(?![A-Za-z])";
+
+/** A quoted value, or an unquoted value that runs to the next whitespace. */
+const SECRET_VALUE = String.raw`(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s"']+)`;
+
+/** `name=value`, `name: value`, `"name": "value"`. */
+const SECRET_ASSIGNMENT = new RegExp(
+  `(["']?[A-Za-z0-9_.-]{0,40}${SECRET_WORD}[A-Za-z0-9_.-]{0,40}["']?\\s*[:=]\\s*)${SECRET_VALUE}`,
+  "gi",
+);
+
+/** Command-line flags such as `--password value` or `--api-key=value`. */
+const SECRET_FLAG = new RegExp(`(--?[A-Za-z0-9_-]{0,40}${SECRET_WORD}[A-Za-z0-9_-]{0,40}(?:=|[ \\t]+))${SECRET_VALUE}`, "gi");
+
+/** `scheme://user:password@host` credentials inside URLs. */
+const URL_CREDENTIALS = /\b([a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@]{1,256}):([^\s/@]{1,256})@/gi;
+
+const REDACTED_VALUE = "[REDACTED_SECRET]";
+
+/** Replace the value part of a secret assignment or flag, keeping quotes and any earlier redaction marker. */
+function redactAssignedValue(match: string, prefix: string): string {
+  const value = match.slice(prefix.length);
+  if (value.includes("[REDACTED")) return match;
+  const quote = value.startsWith('"') || value.startsWith("'") ? value.charAt(0) : "";
+  return `${prefix}${quote}${REDACTED_VALUE}${quote}`;
+}
 
 /** Result of redacting sensitive tokens and local paths from text. */
 export interface RedactionResult {
@@ -58,6 +89,19 @@ export function redactText(input: string, homeDir: string = os.homedir()): Redac
     count += 1;
     return "~";
   });
+
+  out = out.replace(URL_CREDENTIALS, (_m: string, prefix: string) => {
+    count += 1;
+    return `${prefix}:${REDACTED_VALUE}@`;
+  });
+
+  for (const regex of [SECRET_ASSIGNMENT, SECRET_FLAG]) {
+    out = out.replace(regex, (match: string, prefix: string) => {
+      const replaced = redactAssignedValue(match, prefix);
+      if (replaced !== match) count += 1;
+      return replaced;
+    });
+  }
 
   for (const { regex, replacement } of SECRET_PATTERNS) {
     out = out.replace(regex, () => {
