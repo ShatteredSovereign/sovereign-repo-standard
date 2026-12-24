@@ -14,11 +14,17 @@ Recorded from a real run of the built CLI. See [docs/BENCHMARK.md](docs/BENCHMAR
 
 ## Reference Implementations
 
-- [sovereign-mcp-auditor](https://github.com/ShatteredSovereign/sovereign-mcp-auditor) v0.3.1: MCP server security auditor
-- [sovereign-llm-stream-parsers](https://github.com/ShatteredSovereign/sovereign-llm-stream-parsers) v0.6.0: zero-dependency LLM stream parsers
-- [sovereign-ooxml-text-extract](https://github.com/ShatteredSovereign/sovereign-ooxml-text-extract) v0.3.0: dependency-free OOXML text extractor
-- [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) v0.3.2: pre-commit & git-history secret guardrails
-- [sovereign-pdf-extract](https://github.com/ShatteredSovereign/sovereign-pdf-extract) v0.1.1: PDF text extractor built on one runtime dependency (`pdfjs-dist`)
+- [sovereign-mcp-auditor](https://github.com/ShatteredSovereign/sovereign-mcp-auditor) v0.4.1: MCP security audit for VS Code and Grok Build, with a read-only scan of MCP configs and local server source
+- [sovereign-llm-stream-parsers](https://github.com/ShatteredSovereign/sovereign-llm-stream-parsers) v0.7.0: zero-dependency SSE stream parsers and tool-call accumulators for OpenAI, xAI, Anthropic, and Gemini streams
+- [sovereign-ooxml-text-extract](https://github.com/ShatteredSovereign/sovereign-ooxml-text-extract) v0.4.0: dependency-free text extraction from .docx, .xlsx, and .pptx files, with zip-bomb protection
+- [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) v0.4.1: secret scanner, unused export finder, npm audit summary, and code-smell ratchet, with SARIF output
+- [sovereign-pdf-extract](https://github.com/ShatteredSovereign/sovereign-pdf-extract) v0.2.0: PDF text extractor with optional offline OCR and page citations, built on one runtime dependency (`pdfjs-dist`)
+- [sovereign-file-intake](https://github.com/ShatteredSovereign/sovereign-file-intake) v0.2.0: dependency-free file intake router with magic-byte sniffing, safe text decoding, and mismatch and polyglot detection
+- [sovereign-legacy-office-extract](https://github.com/ShatteredSovereign/sovereign-legacy-office-extract) v0.2.0: dependency-free text extractor for legacy Office (.doc, .xls, .ppt), RTF, and OpenDocument files
+- [sovereign-model-router](https://github.com/ShatteredSovereign/sovereign-model-router) v0.2.0: zero-dependency LLM model router with deterministic complexity scoring and local-only privacy enforcement
+- [sovereign-rag](https://github.com/ShatteredSovereign/sovereign-rag) v0.2.0: local RAG without embeddings or a vector database, with a cited knowledge graph and BM25 keyword search
+- [sovereign-pdf-to-xlsx](https://github.com/ShatteredSovereign/sovereign-pdf-to-xlsx) v0.2.0: zero-dependency financial table harness that sanitizes, verifies math, and writes .xlsx files
+- [sovereign-tax-export](https://github.com/ShatteredSovereign/sovereign-tax-export) v0.2.0: zero-dependency US tax-prep export adapters (.txf, UltraTax, CCH, Lacerte, Drake, Form 8949)
 
 ## Install
 
@@ -135,13 +141,13 @@ if (!report.passed) {
   - Supply chain: `supply-chain.hygiene` flags phantom imports, install lifecycle scripts, and runtime dependencies above the budget (default 10).
   - Documentation: `docs.api-jsdoc` requires module headers and JSDoc on exported functions, classes, and interfaces, and flags parrot comments and stale `@param` tags. `docs.comment-hygiene` flags commented-out code, TODO/FIXME/HACK comments without an issue reference, and unexplained magic numbers.
 
-- **Composed sovereign-repo-guardrails checks (`guardrails.*`, v0.5.0)**: every `audit` and `pr-gate` run also calls the public API of [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) `^0.3.2`, so one audit catches guardrails issues too. No rule is reimplemented here; each check uses the same pass/fail rule as the guardrails CLI:
+- **Composed sovereign-repo-guardrails checks (`guardrails.*`, v0.5.0)**: every `audit` and `pr-gate` run also calls the public API of [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) `^0.4.1`, so one audit catches guardrails issues too. No rule is reimplemented here; each check uses the same pass/fail rule as the guardrails CLI:
   - `guardrails.secrets` (**fail**): credential-shaped text in git-tracked files (every file when the target is not a git work tree). Findings name file, line, and kind, never the matched text. `--staged` scans the git index instead, as a pre-commit hook would.
-  - `guardrails.dead-exports` (**fail**): exports under `src/` that nothing uses (`unused`). Public entry points (`exports`, `main`, `bin`, mapped from `dist/` to `src/`, plus `src/index.ts`, `src/bin.ts`, `src/cli.ts`) are exempt. Advisory categories (`tests-only`, `own-file-only`, `command-only`) are counted in the message but do not fail, matching `dead-exports --fail`. Skipped when there is no `src/` or no TypeScript 5/6 compiler API is resolvable.
+  - `guardrails.dead-exports` (**fail**): exports under `src/` that nothing uses (`unused`). Public entry points (`exports`, `main`, `bin`, mapped from `dist/` to `src/`, plus `src/index.ts`, `src/bin.ts`, `src/cli.ts`) are exempt. Advisory categories (`tests-only`, `own-file-only`, `command-only`) are counted in the message but do not fail, matching `dead-exports --fail`. Skipped when there is no `src/` or no TypeScript 5/6 compiler API is resolvable. Fails when guardrails cannot read every tracked source file (missing or unreadable files, unreadable directories, or a `git ls-files` error).
   - `guardrails.npm-audit` (**fail** on high or critical advisories, matching the default `--fail-on high`; **warn** when `npm audit` cannot run, for example offline; **skip** without a `package-lock.json`). This check runs `npm audit`, so it needs network access and its result depends on the npm advisory database at run time.
   - `guardrails.ratchet` (**fail** when a smell count rises above `.guardrails-baseline.json`, or when that file is malformed; **skip** when there is no baseline).
   - `--no-guardrails` skips all four checks (reported as `skip`). `auditRepo(dir, { guardrails: { disabled, staged, auditRunner } })` exposes the same options to library callers.
-  - sovereign-repo-guardrails 0.3.2 has no `--base` diff mode, so there is no `--base` flag to forward; `--staged` is its only change-scoped mode. guardrails stays available as a standalone fast PR/diff gate.
+  - sovereign-repo-guardrails 0.4.1 has no `--base` diff mode, so there is no `--base` flag to forward; `--staged` is its only change-scoped mode. guardrails stays available as a standalone fast PR/diff gate.
 
 - **Verification & Ratchet**: `test:coverage` script, per-file line coverage floor when coverage JSON is present (warn < 70%, fail < 50%), red-team/hostile-input tests, reproducible `scripts/benchmark.*` + `docs/BENCHMARK.md` evidence, live `smoke` play-test script, and `.sovereign-ratchet.json` no-regression checks.
 

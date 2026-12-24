@@ -19,6 +19,7 @@ import {
   findDeadExports,
   measureProject,
   readBaseline,
+  isScanIncomplete,
   scanSecrets,
 } from "sovereign-repo-guardrails";
 import type { AuditRunner, DeadExport, SecretFinding } from "sovereign-repo-guardrails";
@@ -85,9 +86,11 @@ function secretsCheckWithAccounting(
 ): { readonly check: CheckResult; readonly accounting?: GuardrailsSecretsAccounting } {
   let findings: readonly SecretFinding[];
   let accounting: GuardrailsSecretsAccounting;
+  let incomplete: boolean;
   try {
     const scan = scanSecrets(rootDir, staged ? { staged: true } : {});
     findings = scan.findings;
+    incomplete = secretsScanIncomplete(scan);
     accounting = {
       total: scan.filesScanned + scan.filesSkipped,
       checked: scan.filesScanned,
@@ -116,9 +119,7 @@ function secretsCheckWithAccounting(
       }),
     };
   }
-  const unreadable = accounting.skippedByReason["unreadable"] ?? 0;
-  const oversized = accounting.skippedByReason["oversized"] ?? 0;
-  if (unreadable > 0 || oversized > 0) {
+  if (incomplete) {
     return {
       accounting,
       check: result(
@@ -139,6 +140,17 @@ function secretsCheckWithAccounting(
       `sovereign-repo-guardrails found no credential-shaped text in ${String(accounting.checked)} of ${String(accounting.total)} ${scope} file(s)${skipNote}.`,
     ),
   };
+}
+
+/** Skip reasons that leave a guardrails secret scan incomplete ("oversized" covers older accounting shapes). */
+function hasIncompleteSkip(skippedByReason: Readonly<Record<string, number>>): boolean {
+  return ["unreadable", "too-large", "oversized"].some((reason) => (skippedByReason[reason] ?? 0) > 0);
+}
+
+function secretsScanIncomplete(scan: ReturnType<typeof scanSecrets>): boolean {
+  if (scan.complete === false) return true;
+  if (isScanIncomplete(scan)) return true;
+  return (scan.incompleteFiles ?? []).length > 0 || hasIncompleteSkip(scan.skippedByReason);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -195,7 +207,7 @@ function deadExportsCheck(rootDir: string, maxFileBytes: number): CheckResult {
   try {
     dead = findDeadExports(rootDir, { entryPoints: guardrailsEntryPoints(rootDir, maxFileBytes) });
   } catch (err: unknown) {
-    return result(DEAD_EXPORTS, "skip", `sovereign-repo-guardrails dead-exports could not run: ${errorMessage(err)}`);
+    return deadExportsError(err);
   }
   const unused = dead.filter((d) => d.category === "unused");
   const advisory = dead.length - unused.length;
@@ -207,6 +219,21 @@ function deadExportsCheck(rootDir: string, maxFileBytes: number): CheckResult {
   return result(DEAD_EXPORTS, "fail", `sovereign-repo-guardrails found ${String(unused.length)} unused export(s): ${listed}.${note}`, {
     ...(unused[0] !== undefined ? { path: unused[0].file } : {}),
     remediation: "Remove the unused export, stop exporting it, or add it to a public entry point.",
+  });
+}
+
+/**
+ * Map a thrown dead-exports error. A missing TypeScript compiler API is the one
+ * documented skip; every other failure (unreadable directories, missing tracked
+ * source files, git ls-files errors) means the check did not see every file, so it fails closed.
+ */
+function deadExportsError(err: unknown): CheckResult {
+  const message = errorMessage(err);
+  if (message.includes("needs TypeScript") || message.includes("needs the TypeScript compiler API")) {
+    return result(DEAD_EXPORTS, "skip", `sovereign-repo-guardrails dead-exports could not run: ${message}`);
+  }
+  return result(DEAD_EXPORTS, "fail", `sovereign-repo-guardrails dead-exports could not complete: ${message}`, {
+    remediation: "Fix unreadable directories or missing, unreadable tracked source files so the unused-export check can inspect every source file.",
   });
 }
 
@@ -246,21 +273,38 @@ function ratchetCheck(rootDir: string): CheckResult {
   try {
     const baseline = readBaseline(file);
     if (baseline === null) return result(RATCHET, "skip", `${GUARDRAILS_BASELINE_FILE} could not be read.`);
-    const comparison = compareToBaseline(baseline, measureProject(rootDir).totals);
-    if (comparison.regressions.length === 0) {
-      return result(RATCHET, "pass", `Guardrails smell counts held or improved against ${GUARDRAILS_BASELINE_FILE}.`, { path: GUARDRAILS_BASELINE_FILE });
-    }
-    const listed = listLimited(comparison.regressions.map((c) => `${c.rule} ${String(c.baseline)} -> ${String(c.current)}`));
-    return result(RATCHET, "fail", `Guardrails smell counts regressed against ${GUARDRAILS_BASELINE_FILE}: ${listed}.`, {
-      path: GUARDRAILS_BASELINE_FILE,
-      remediation: "Fix the new smells, or re-baseline intentionally with sovereign-repo-guardrails ratchet --update.",
-    });
+    return compareMeasuredRatchet(rootDir, baseline);
   } catch (err: unknown) {
     return result(RATCHET, "fail", `${GUARDRAILS_BASELINE_FILE} is invalid or unreadable: ${errorMessage(err)}`, {
       path: GUARDRAILS_BASELINE_FILE,
       remediation: "Regenerate the baseline with sovereign-repo-guardrails ratchet --update.",
     });
   }
+}
+
+/** Measure the project, fail closed when fewer source files were measured than expected, then compare to the baseline. */
+function compareMeasuredRatchet(rootDir: string, baseline: NonNullable<ReturnType<typeof readBaseline>>): CheckResult {
+  const measured = measureProject(rootDir);
+  if (measured.filesChecked !== measured.filesExpected) {
+    return result(
+      RATCHET,
+      "fail",
+      `sovereign-repo-guardrails ratchet measured ${String(measured.filesChecked)} of ${String(measured.filesExpected)} source file(s), so the smell counts are incomplete.`,
+      {
+        path: GUARDRAILS_BASELINE_FILE,
+        remediation: "Fix missing or unreadable tracked source files so the ratchet measures every source file.",
+      },
+    );
+  }
+  const comparison = compareToBaseline(baseline, measured.totals);
+  if (comparison.regressions.length === 0) {
+    return result(RATCHET, "pass", `Guardrails smell counts held or improved against ${GUARDRAILS_BASELINE_FILE}.`, { path: GUARDRAILS_BASELINE_FILE });
+  }
+  const listed = listLimited(comparison.regressions.map((c) => `${c.rule} ${String(c.baseline)} -> ${String(c.current)}`));
+  return result(RATCHET, "fail", `Guardrails smell counts regressed against ${GUARDRAILS_BASELINE_FILE}: ${listed}.`, {
+    path: GUARDRAILS_BASELINE_FILE,
+    remediation: "Fix the new smells, or re-baseline intentionally with sovereign-repo-guardrails ratchet --update.",
+  });
 }
 
 /** Output of running composed guardrails checks along with secret-scan file accounting. */

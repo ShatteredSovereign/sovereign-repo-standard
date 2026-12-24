@@ -36,20 +36,24 @@ export interface ReconcileScanInput {
   readonly gitFilesRunner?: GitFilesRunner;
 }
 
-/** Query git for tracked files in rootDir, distinguishing non-repos from git errors. */
+/**
+ * Query git for the authoritative file list in rootDir, distinguishing non-repos from git errors.
+ * The list is git-listed files: tracked (cached) files plus untracked files that are not
+ * gitignored, so a newly written file that has not been staged yet is still reconciled.
+ */
 export function listGitTrackedFiles(rootDir: string): ReturnType<GitFilesRunner> {
   if (!isInsideGitWorkTree(rootDir)) {
     return { isGitRepo: false, files: [] };
   }
   try {
-    const stdout = execFileSync("git", ["ls-files", "-z"], {
+    const stdout = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], {
       cwd: rootDir,
       encoding: "utf8",
       maxBuffer: GIT_LS_FILES_MAX_BUFFER,
       timeout: GIT_LS_FILES_TIMEOUT_MS,
       stdio: ["ignore", "pipe", "pipe"],
     });
-    const files = stdout.split("\0").filter((entry) => entry.length > 0);
+    const files = [...new Set(stdout.split("\0").filter((entry) => entry.length > 0))];
     return { isGitRepo: true, files };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -147,7 +151,7 @@ function collectWalkReasons(a: Omit<ScanAccounting, "complete">, reasons: string
     reasons.push(`${String(a.unreadableDirs.length)} unreadable dir(s): ${formatSample(a.unreadableDirs)}`);
   }
   if (a.missingFromWalk.length > 0) {
-    reasons.push(`${String(a.missingFromWalk.length)} git-tracked file(s) missing from walk: ${formatSample(a.missingFromWalk)}`);
+    reasons.push(`${String(a.missingFromWalk.length)} git-listed file(s) missing from walk: ${formatSample(a.missingFromWalk)}`);
   }
 }
 
@@ -166,7 +170,7 @@ function collectStageReasons(label: string, stage: StageScanAccounting, reasons:
 function collectGuardrailsReasons(g: GuardrailsSecretsAccounting | undefined, reasons: string[]): void {
   if (g === undefined) return;
   const unreadable = g.skippedByReason["unreadable"] ?? 0;
-  const oversized = g.skippedByReason["oversized"] ?? 0;
+  const oversized = (g.skippedByReason["too-large"] ?? 0) + (g.skippedByReason["oversized"] ?? 0);
   if (unreadable > 0) {
     reasons.push(`guardrails secret scan skipped ${String(unreadable)} unreadable file(s)`);
   }
