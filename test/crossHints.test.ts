@@ -71,6 +71,9 @@ describe("diagnostic cross-hints (stderr-only on real mismatch paths)", () => {
     const { io, getOut, getErr } = makeIo();
     expect(await runCli(["audit", repoRoot, "--json"], io)).toBe(0);
     expect(getErr()).toBe("");
-    expect(getOut()).not.toContain("sovereign-repo-guardrails");
+    // Happy-path JSON names sovereign-repo-guardrails only inside the composed guardrails.* check ids.
+    const ids = (JSON.parse(getOut()) as { checks: { id: string }[] }).checks.map((c) => c.id);
+    expect(ids.filter((id) => id.startsWith("guardrails."))).toHaveLength(4);
+    expect(getOut()).not.toContain("For secret scanning and repo guardrails");
   });
 });

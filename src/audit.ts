@@ -24,7 +24,9 @@ import {
 import { loadStandardConfig } from "./config.js";
 import { DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_SCAN_FILES, listRepoFilesSafe } from "./fsSafe.js";
 import { runQualityWaveChecks } from "./checks/qualityWave.js";
+import { runGuardrailsChecks } from "./checks/guardrails.js";
 import { evaluateRatchet } from "./ratchet.js";
+import type { GuardrailsCheckOptions } from "./checks/guardrails.js";
 import type {
   ArchitectureSummary,
   AuditOptions,
@@ -34,7 +36,7 @@ import type {
 } from "./types.js";
 
 /** Default tool version stamped when not explicitly supplied. */
-export const TOOL_VERSION = "0.4.0";
+export const TOOL_VERSION = "0.5.0";
 
 /**
  * Audit a local repository directory against the Sovereign public-repo standard.
@@ -67,7 +69,7 @@ export async function auditRepo(
   checks.push(...runHygieneChecks(ctx, pkgOut.pkg, archOut.files));
   checks.push(...runSecurityChecks(ctx, config.security));
 
-  checks.push(...runQualityWaveChecks(ctx));
+  checks.push(...runQualityWaveChecks(ctx), ...runGuardrailsChecks(resolvedRoot, maxFileBytes, opts.guardrails));
 
   const verifyOut = runVerificationChecks(ctx, pkgOut.pkg, thresholds);
   checks.push(...verifyOut.checks);
@@ -105,12 +107,14 @@ function normalizeAuditOptions(options: AuditOptions): {
   readonly maxScanFiles: number;
   readonly strict: boolean;
   readonly toolVersion: string;
+  readonly guardrails: GuardrailsCheckOptions;
 } {
   return {
     maxFileBytes: options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES,
     maxScanFiles: options.maxScanFiles ?? DEFAULT_MAX_SCAN_FILES,
     strict: options.strict ?? false,
     toolVersion: options.toolVersion ?? TOOL_VERSION,
+    guardrails: options.guardrails ?? {},
   };
 }
 

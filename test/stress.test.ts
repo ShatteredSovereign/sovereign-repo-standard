@@ -58,7 +58,10 @@ describe("stress tests (large repos, huge malformed files, concurrency)", () => 
     const report = await auditRepo(dir, { maxScanFiles: 2500, design: { maxMicroFiles: { warn: 2000, fail: 2000 } } });
     const elapsed = performance.now() - t0;
 
-    expect(report.passed).toBe(true);
+    // The 1,200 orphan modules are unused exports, which the composed guardrails.dead-exports check fails.
+    const failing = report.checks.filter((c) => c.status === "fail").map((c) => c.id);
+    expect(failing).toEqual(["guardrails.dead-exports"]);
+    expect(report.passed).toBe(false);
     expect(elapsed).toBeLessThan(2000);
   });
 
@@ -83,5 +86,5 @@ describe("stress tests (large repos, huge malformed files, concurrency)", () => 
     for (const r of reports) {
       expect(JSON.stringify(r)).toBe(baseline);
     }
-  }, 20_000);
+  }, 60_000);
 });

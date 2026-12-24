@@ -27,7 +27,11 @@ export async function handlePrGateCommand(
   const targetDir = args.find((a) => !a.startsWith("-")) ?? ".";
   if (!assertDirOrError(targetDir, io)) return 2;
 
-  const report = await auditRepo(targetDir, { strict, toolVersion: version });
+  const report = await auditRepo(targetDir, {
+    strict,
+    toolVersion: version,
+    guardrails: { disabled: args.includes("--no-guardrails"), staged: args.includes("--staged") },
+  });
   io.stdout(formatReport(report, json ? "json" : "markdown"));
   return report.passed ? 0 : 1;
 }

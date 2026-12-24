@@ -1,7 +1,7 @@
 {
   "name": "sovereign-repo-standard",
-  "version": "0.4.1",
-  "description": "Dependency-free CLI and library that audits and scaffolds repositories against a senior-grade open-source release standard.",
+  "version": "0.5.0",
+  "description": "CLI and library that audits and scaffolds repositories against a senior-grade open-source release standard, composing sovereign-repo-guardrails; no third-party runtime dependencies.",
   "license": "MIT",
   "author": "Tyler Tolbert",
   "type": "module",
@@ -64,5 +64,8 @@
   "bugs": {
     "url": "https://github.com/ShatteredSovereign/sovereign-repo-standard/issues"
   },
-  "homepage": "https://github.com/ShatteredSovereign/sovereign-repo-standard#readme"
+  "homepage": "https://github.com/ShatteredSovereign/sovereign-repo-standard#readme",
+  "dependencies": {
+    "sovereign-repo-guardrails": "^0.3.2"
+  }
 }
