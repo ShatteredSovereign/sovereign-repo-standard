@@ -4,7 +4,7 @@
 [![CI](https://github.com/ShatteredSovereign/sovereign-repo-standard/actions/workflows/ci.yml/badge.svg)](https://github.com/ShatteredSovereign/sovereign-repo-standard/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Dependency-free TypeScript CLI and library that audits repositories for senior-grade architecture, complexity, code-ratchet regressions, verification proof, and release hygiene, with one-command scaffolding and a fork-safe PR gate.
+Dependency-free TypeScript CLI and library that audits repositories for senior-grade architecture, Ousterhout deep-module design, zero-LLM prompt-injection & Trojan Source security, code-ratchet regressions, verification proof, and release hygiene — with one-command scaffolding and a fork-safe PR gate.
 
 Built as the shared quality baseline behind the Sovereign public repository suite: zero runtime dependencies, deterministic JSON output, symlink-safe filesystem inspection, OIDC Trusted Publishing checks, and one-command scaffolding for missing repository standards.
 
@@ -108,6 +108,8 @@ if (!report.passed) {
   - Deterministic DFS circular-import detection, module fan-out coupling (warn > 10, fail > 16), and layer boundaries (library modules cannot import `cli`/`bin` or call `process.exit()`).
   - Thresholds are configurable in `sovereign-standard.json`.
 - **Code Safety & Hygiene**: unannotated empty `catch {}` blocks, explicit `: any` / `as any`, `tsconfig.json` `"strict": true`, and ESLint `--max-warnings 0`.
+- **Ousterhout Deep-Module & Anti-Slop Design (`design.*`)**: flags shallow modules with disproportionately thin exported APIs, pure pass-through wrapper functions, micro-file sprawl (`< 15` code LOC), public-API leakage (wildcard `export *` or untyped `Record<string, unknown>` bags), and missing `ARCHITECTURE.md` in multi-module repos (`>= 6` modules).
+- **Zero-LLM Security & Anti-Sabotage (`security.*`)**: hard-fails on Trojan Source bidirectional overrides (`U+202A–U+202E`, `U+2066–U+2069`), Unicode tag-block stealth chars (`U+E0000–U+E007F`), zero-width characters, prompt-injection / AI-reviewer hijack directives (normalized for homoglyphs, leetspeak, hidden HTML comments, and fuzzy character 3-gram clusters), and sabotage patterns (`.skip` tests, `@ts-ignore`/`@ts-nocheck`, unjustified `eslint-disable`, high-entropy obfuscated blobs, unexpected `eval`/`Function`/`child_process`). Also exported directly as `scanUntrustedText(text)` for LLM harnesses.
 - **Verification & Ratchet**: `test:coverage` script, per-file line coverage floor when coverage JSON is present (warn < 70%, fail < 50%), red-team/hostile-input tests, reproducible `scripts/benchmark.*` + `docs/BENCHMARK.md` evidence, live `smoke` play-test script, and `.sovereign-ratchet.json` no-regression checks.
 
 - **Docs & Issue Templates**: `README.md` (usage/install presence), `LICENSE`, `SECURITY.md` (private vulnerability reporting), `CONTRIBUTING.md`, `CHANGELOG.md`, `.github/ISSUE_TEMPLATE/{bug_report,feature_request,config}.yml`.
@@ -115,6 +117,31 @@ if (!report.passed) {
 - **CI & OIDC Workflows**: cross-platform `ci.yml`, OIDC Trusted Publishing (`id-token: write`, no legacy `NPM_TOKEN`), explicit `permissions:`, deterministic `npm ci`, pinned GitHub Actions (no `@main`/`@latest`), and inline secret literal detection.
 - **CLI UX & Reproducibility**: `--json`, manual `check-update`, `feedback` support for CLI packages, automated tests, reproducible benchmark/stress coverage, `.gitignore`, and `.editorconfig`.
 - **Optional GitHub Metadata (`--github`)**: verifies Secret Scanning, Push Protection, and active branch + tag rulesets via `gh api`.
+
+### Library API: Pre-LLM Untrusted Text Scanning
+
+```ts
+import { scanUntrustedText } from "sovereign-repo-standard";
+
+const result = scanUntrustedText(extractedDocumentText);
+if (!result.safe) {
+  console.error("Blocked untrusted payload:", result.findings);
+}
+// Use result.sanitizedText with invisible/bidi/tag Unicode stripped
+```
+
+### Configuration (`sovereign-standard.json`)
+
+```json
+{
+  "thresholds": { "fileLoc": { "warn": 300, "fail": 450 } },
+  "design": { "minMicroFileLoc": 15, "minModulesForArchitectureDoc": 6 },
+  "security": {
+    "allowChildProcess": ["src/checks/github.ts"],
+    "ignorePromptInjectionPaths": ["test/redteam.test.ts"]
+  }
+}
+```
 
 ## Benchmarks & Stress Results
 
@@ -130,7 +157,7 @@ See [docs/BENCHMARK.md](docs/BENCHMARK.md) for measured timings, peak memory, an
 
 - **Not a git-history secret scanner**: `workflows.no-leaked-secrets` checks workflow YAML files for obvious hardcoded token prefixes, not full repository history or entropy scanning. Use [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) for secret scanning and pre-commit guardrails.
 - **Static YAML & source heuristics**: workflow and CLI checks intentionally avoid executing untrusted repository code or heavy YAML/AST parsers so auditing untrusted repos stays fast, dependency-free, and safe against ReDoS. Unusual YAML anchors or dynamically constructed CLI flags may require manual review.
-- **Deterministic static analysis, not semantic design review**: structural complexity, import graphs, and hygiene rules catch god files, bloated functions, cycles, and regressions deterministically without an LLM, but judging whether a domain abstraction is the right design still requires human or semantic review.
+- **Deterministic static analysis, not full semantic review**: structural complexity, Ousterhout design heuristics, invisible-Unicode detection, and multi-signal/n-gram prompt-injection scanning block stealth attacks, slop, and sabotage deterministically without an LLM, but a polite, syntactically clean PR that subtly breaks domain logic with ordinary prose still requires tests and human/semantic review.
 - **Zero-network by default**: `audit` and `init` never make network calls unless `--github` is explicitly passed; `check-update` only runs when manually invoked.
 
 ## Star & Feedback

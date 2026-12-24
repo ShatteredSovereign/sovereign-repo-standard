@@ -12,14 +12,16 @@ import {
   extractRepoSlug,
   runArchitectureChecks,
   runCliAndReproChecks,
+  runDesignChecks,
   runDocsChecks,
   runGitHubChecks,
   runHygieneChecks,
   runPackageJsonChecks,
+  runSecurityChecks,
   runVerificationChecks,
   runWorkflowChecks,
 } from "./checks/index.js";
-import { loadThresholds } from "./config.js";
+import { loadStandardConfig } from "./config.js";
 import { DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_SCAN_FILES, listRepoFilesSafe } from "./fsSafe.js";
 import { evaluateRatchet } from "./ratchet.js";
 import type {
@@ -31,7 +33,7 @@ import type {
 } from "./types.js";
 
 /** Default tool version stamped when not explicitly supplied. */
-export const TOOL_VERSION = "0.2.0";
+export const TOOL_VERSION = "0.3.0";
 
 /**
  * Audit a local repository directory against the Sovereign public-repo standard.
@@ -45,7 +47,12 @@ export async function auditRepo(
   const { maxFileBytes, maxScanFiles, strict } = opts;
   const listing = listRepoFilesSafe(resolvedRoot, ".", { maxFiles: maxScanFiles });
   const ctx = { rootDir: resolvedRoot, maxFileBytes, files: listing.files };
-  const thresholds = loadThresholds(resolvedRoot, maxFileBytes, options.thresholds);
+  const config = loadStandardConfig(resolvedRoot, maxFileBytes, {
+    ...(options.thresholds !== undefined ? { thresholds: options.thresholds } : {}),
+    ...(options.design !== undefined ? { design: options.design } : {}),
+    ...(options.security !== undefined ? { security: options.security } : {}),
+  });
+  const { thresholds } = config;
 
   const checks: CheckResult[] = [...runDocsChecks(ctx)];
   const pkgOut = runPackageJsonChecks(ctx);
@@ -55,7 +62,9 @@ export async function auditRepo(
 
   const archOut = runArchitectureChecks(ctx, thresholds);
   checks.push(...archOut.checks);
+  checks.push(...runDesignChecks(ctx, archOut.analyzed, config.design));
   checks.push(...runHygieneChecks(ctx, pkgOut.pkg, archOut.files));
+  checks.push(...runSecurityChecks(ctx, config.security));
 
   const verifyOut = runVerificationChecks(ctx, pkgOut.pkg, thresholds);
   checks.push(...verifyOut.checks);

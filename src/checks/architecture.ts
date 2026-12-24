@@ -7,6 +7,7 @@
 
 import { analyzeImportGraph, extractRelativeImports } from "../analyzer/importGraph.js";
 import { analyzeTsFile } from "../analyzer/tsMetrics.js";
+import type { AnalyzedFile } from "../analyzer/tsMetrics.js";
 import { readRepoFileBounded } from "../fsSafe.js";
 import type {
   ArchitectureSummary,
@@ -23,6 +24,7 @@ import type { CheckContext } from "./docs.js";
 export interface ArchitectureCheckOutput {
   readonly checks: CheckResult[];
   readonly files: readonly FileMetricSummary[];
+  readonly analyzed: readonly AnalyzedFile[];
   readonly summary: ArchitectureSummary;
 }
 
@@ -37,16 +39,18 @@ export function runArchitectureChecks(
 ): ArchitectureCheckOutput {
   const srcFiles = ctx.files.filter((f) => SRC_CODE_RE.test(f) && !DTS_RE.test(f)).sort();
   if (srcFiles.length === 0) {
-    return { checks: buildSkippedChecks(), files: [], summary: emptyArchitectureSummary() };
+    return { checks: buildSkippedChecks(), files: [], analyzed: [], summary: emptyArchitectureSummary() };
   }
 
   const rawImports = new Map<string, readonly string[]>();
+  const analyzedFiles: AnalyzedFile[] = [];
   const analyzed: FileMetricSummary[] = [];
   for (const file of srcFiles) {
     const readRes = readRepoFileBounded(ctx.rootDir, file, ctx.maxFileBytes);
     if (!readRes.exists || readRes.content === null) continue;
     const out = analyzeTsFile(file, readRes.content);
     rawImports.set(file, extractRelativeImports(out.tokens));
+    analyzedFiles.push(out);
     analyzed.push(out.summary);
   }
 
@@ -60,7 +64,7 @@ export function runArchitectureChecks(
   }));
   const summary = buildArchitectureSummary(files, graph.cycles);
   const checks = evaluateArchitectureChecks(files, summary, graph, thresholds);
-  return { checks, files, summary };
+  return { checks, files, analyzed: analyzedFiles, summary };
 }
 
 function evaluateArchitectureChecks(

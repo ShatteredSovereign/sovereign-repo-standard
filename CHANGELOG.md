@@ -2,6 +2,21 @@
 
 All notable changes to `sovereign-repo-standard` are documented here.
 
+## [0.3.0] - 2026-12-24
+
+- Added Ousterhout deep-module and anti-slop design checks (`src/analyzer/designScan.ts`, `src/analyzer/passthroughScan.ts`, `src/checks/design.ts`):
+  - `design.shallow-modules`: flags non-barrel, non-type-only `src/` modules with disproportionately thin exported APIs.
+  - `design.passthrough-wrappers`: detects pure forwarding wrappers (`return foo(a, b)`) that add no validation, transformation, defaults, or abstraction.
+  - `design.micro-file-sprawl`: flags excessive tiny logic files (`< 15` code LOC) in `src/`.
+  - `design.api-leakage`: flags wildcard `export *` re-exports, internal-path re-exports in `src/index.ts`, and exported functions accepting untyped `Record<string, unknown|any>` bags.
+  - `design.architecture-doc`: checks multi-module repositories (`>= 6` `src/` files) for `ARCHITECTURE.md` (or `## Architecture` in `README.md`).
+- Added zero-LLM prompt-injection, invisible-Unicode, and sabotage scanner (`src/analyzer/promptInjection.ts`, `src/analyzer/securityScan.ts`, `src/analyzer/sabotageScan.ts`, `src/checks/security.ts`):
+  - `security.invisible-unicode`: hard-fails on Trojan Source bidirectional overrides (`U+202A–U+202E`, `U+2066–U+2069`), Unicode tag-block stealth payloads (`U+E0000–U+E007F`), zero-width characters, and non-leading BOMs.
+  - `security.prompt-injection`: linear-time normalizer (invisible-char stripping, homoglyph folding, leetspeak decoding), weighted phrase & delimiter rules, hidden HTML comment inspection, and a zero-dependency character 3-gram cluster scorer.
+  - `security.sabotage-patterns`: flags `.skip` tests, `@ts-ignore`/`@ts-nocheck`, unjustified `eslint-disable`, high-entropy base64/hex literals (`> 160` chars), and unexpected `eval()` / `new Function()` / `child_process` usage (with `sovereign-standard.json` allowlists).
+- Exported reusable `scanUntrustedText(text, options?)` and `scanRepoSecurity(rootDir, files, options?)` APIs from `sovereign-repo-standard` for direct use in LLM harnesses.
+- Extended `sovereign-standard.json` configuration loader (`loadStandardConfig`) with `design` and `security` sections, added `ARCHITECTURE.md`, and verified **100/100** strict self-audit under `v0.3.0`.
+
 ## [0.2.0] - 2026-12-24
 
 - Added zero-dependency TypeScript/JavaScript structural and complexity analyzer (`tokenizeTs`, `analyzeTsFile`, `analyzeImportGraph`) enforcing strict senior-engineer defaults:

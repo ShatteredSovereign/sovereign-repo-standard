@@ -1,0 +1,12 @@
+{
+  "security": {
+    "allowChildProcess": [
+      "src/checks/github.ts"
+    ],
+    "ignorePromptInjectionPaths": [
+      "src/analyzer/promptInjection.ts",
+      "test/security.test.ts",
+      "test/redteam.test.ts"
+    ]
+  }
+}

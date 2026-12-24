@@ -64,4 +64,16 @@ export const PUBLIC_REPO_CHECKLIST: readonly ChecklistItem[] = [
     requirement:
       "Pack and smoke-test the built artifact in a clean environment, then verify public links, README rendering, and registry metadata as a logged-out visitor.",
   },
+  {
+    id: "design.deep-modules",
+    stage: "engineering",
+    title: "Ousterhout deep modules & ARCHITECTURE.md",
+    requirement: "Avoid shallow wrappers, micro-file sprawl, wildcard index re-exports, and document module boundaries in ARCHITECTURE.md.",
+  },
+  {
+    id: "security.zero-llm-gate",
+    stage: "security",
+    title: "Invisible Unicode, prompt-injection & sabotage gate",
+    requirement: "Block Trojan Source bidi overrides, Unicode tag-block stealth payloads, AI-reviewer hijack directives, .skip tests, and obfuscated blobs in CI.",
+  },
 ];

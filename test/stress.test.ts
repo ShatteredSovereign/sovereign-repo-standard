@@ -55,7 +55,7 @@ describe("stress tests (large repos, huge malformed files, concurrency)", () => 
     }
 
     const t0 = performance.now();
-    const report = await auditRepo(dir, { maxScanFiles: 2500 });
+    const report = await auditRepo(dir, { maxScanFiles: 2500, design: { maxMicroFiles: { warn: 2000, fail: 2000 } } });
     const elapsed = performance.now() - t0;
 
     expect(report.passed).toBe(true);

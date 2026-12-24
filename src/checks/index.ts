@@ -6,9 +6,11 @@
 
 export { runArchitectureChecks } from "./architecture.js";
 export { runCliAndReproChecks } from "./cliAndRepro.js";
+export { runDesignChecks } from "./design.js";
 export { runDocsChecks } from "./docs.js";
 export { runGitHubChecks } from "./github.js";
 export { runHygieneChecks } from "./hygiene.js";
 export { extractRepoSlug, runPackageJsonChecks } from "./packageJson.js";
+export { runSecurityChecks } from "./security.js";
 export { runVerificationChecks } from "./verification.js";
 export { runWorkflowChecks } from "./workflows.js";
