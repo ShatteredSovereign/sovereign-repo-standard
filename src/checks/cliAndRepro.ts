@@ -16,6 +16,7 @@ export function runCliAndReproChecks(
 ): CheckResult[] {
   const results: CheckResult[] = [];
   results.push(checkCliHygiene(ctx, pkg));
+  results.push(checkZeroTelemetryUpdate(ctx, pkg));
   results.push(checkReproducibility(ctx, pkg));
   results.push(checkEditorAndGitHygiene(ctx));
   return results;
@@ -133,5 +134,47 @@ function checkEditorAndGitHygiene(ctx: CheckContext): CheckResult {
     status: "pass",
     severity: "info",
     message: ".gitignore and .editorconfig are present.",
+  };
+}
+
+const AGE_HINT_MARKERS = ["TOOL_RELEASE_DATE", "NO_UPDATE_NOTIFIER"] as const;
+const OPT_IN_UPDATE_MARKERS = ["--apply", "--dry-run"] as const;
+
+function missingMarkers(source: string, markers: readonly string[]): boolean {
+  return markers.some((m) => !source.includes(m));
+}
+
+/**
+ * Informative check for the optional zero-telemetry update UX: an offline
+ * build-age hint and an explicit opt-in `update` / `check-update --apply`
+ * command. It never warns or fails, so repositories that only ship the
+ * required manual `check-update` keep their score.
+ */
+function checkZeroTelemetryUpdate(ctx: CheckContext, pkg: ParsedPackageJson | null): CheckResult {
+  const base = { id: "cli.zero-telemetry-update", category: "cli", severity: "info" } as const;
+  if (!pkg || pkg.bin === undefined || pkg.bin === null) {
+    return { ...base, status: "skip", message: "Package declares no bin entry (library-only package); update UX check skipped." };
+  }
+  const source = readCliSourceSample(ctx);
+  const missing: string[] = [];
+  if (missingMarkers(source, AGE_HINT_MARKERS)) missing.push("offline build-age hint");
+  if (missingMarkers(source, OPT_IN_UPDATE_MARKERS) || !/["']update["']/.test(source)) {
+    missing.push("opt-in update command");
+  }
+  if (missing.length > 0) {
+    return {
+      ...base,
+      status: "skip",
+      path: "src/",
+      message: `Optional zero-telemetry update UX not detected: ${missing.join(", ")} (informative only; manual check-update remains the requirement).`,
+      remediation:
+        "Optional: add an offline build-age hint on interactive stderr (baked TOOL_RELEASE_DATE, suppressed in CI, pipes, --json, --quiet, and NO_UPDATE_NOTIFIER) and an explicit update / check-update --apply command that never modifies project-local installs.",
+    };
+  }
+  return {
+    ...base,
+    status: "pass",
+    path: "src/",
+    message: "CLI includes the optional zero-telemetry update UX (offline build-age hint and opt-in update command).",
   };
 }

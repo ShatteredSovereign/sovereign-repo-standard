@@ -36,7 +36,7 @@ import type {
 } from "./types.js";
 
 /** Default tool version stamped when not explicitly supplied. */
-export const TOOL_VERSION = "0.5.1";
+export const TOOL_VERSION = "0.6.0";
 
 /**
  * Audit a local repository directory against the Sovereign public-repo standard.
