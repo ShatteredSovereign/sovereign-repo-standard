@@ -60,7 +60,7 @@ function docBody(text: string): string {
 function hasModuleHeader(unit: SourceUnit, comments: readonly CommentInfo[]): boolean {
   const first = comments[0];
   if (first === undefined || !first.block) return false;
-  const before = unit.source.slice(0, first.start).replace(/^#!.*\n/, "");
+  const before = unit.source.slice(0, first.start).replace(/^#![^\n]*\n/, "");
   return before.trim().length === 0;
 }
 

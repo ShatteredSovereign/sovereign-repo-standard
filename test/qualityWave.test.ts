@@ -442,3 +442,14 @@ describe("documentation hygiene", () => {
     expect(res.status).toBe("skip");
   });
 });
+
+describe("docs.api-jsdoc on CRLF checkouts", () => {
+  it("accepts a module header after a CRLF shebang line", async () => {
+    const bin = "#!/usr/bin/env node\r\n/**\r\n * Executable entrypoint.\r\n */\r\nimport { one } from \"./index.js\";\r\nprocess.exitCode = one();\r\n";
+    const res = await check(
+      { files: { "src/index.ts": "/** Return the constant one. */\r\nexport function one(): number {\r\n  return 1;\r\n}\r\n", "src/bin.ts": bin } },
+      "docs.api-jsdoc",
+    );
+    expect(res.status).toBe("pass");
+  });
+});
