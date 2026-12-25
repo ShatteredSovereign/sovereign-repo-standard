@@ -132,3 +132,19 @@ export type {
   ThresholdPair,
   UntrustedTextScanResult,
 } from "./types.js";
+export {
+  buildSarifLog,
+  formatSarif,
+  normalizeSarifUri,
+  SARIF_SCHEMA_URI,
+  writeSarifFileAtomic,
+} from "./sarif.js";
+export type { SarifLevel, SarifLocation, SarifLog, SarifResult, SarifRule, SarifRun } from "./sarif.js";
+export { listChangedFilesSinceBase, validateGitRef } from "./gitDiff.js";
+export type { GitDiffRunner } from "./gitDiff.js";
+export { loadTsconfigPaths, matchesTsconfigAlias, resolveTsconfigAlias } from "./analyzer/tsconfigPaths.js";
+export type { PathAliasEntry, TsconfigPathConfig } from "./analyzer/tsconfigPaths.js";
+export { findFloatingPromises, runTsTypeAwareChecks } from "./checks/tsTypeAware.js";
+export type { FloatingPromiseFinding, TsTypeAwareContext } from "./checks/tsTypeAware.js";
+export { runPackageExportsCheck } from "./checks/packageExports.js";
+export type { PackageExportsManifest } from "./checks/packageExports.js";

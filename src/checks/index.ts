@@ -17,3 +17,5 @@ export { runVerificationChecks } from "./verification.js";
 export { runQualityWaveChecks } from "./qualityWave.js";
 export { runWorkflowChecks } from "./workflows.js";
 export { runSourceSinkChecks } from "./sourceSinks.js";
+export { runPackageExportsCheck } from "./packageExports.js";
+export { runTsTypeAwareChecks } from "./tsTypeAware.js";

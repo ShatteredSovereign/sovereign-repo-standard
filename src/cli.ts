@@ -16,7 +16,7 @@ import { PUBLIC_REPO_CHECKLIST } from "./checklist.js";
 import type { FetchLike } from "./checkUpdate.js";
 import { hintForUnknownCommand, hintForUnsupportedTargetPath } from "./crossHints.js";
 import { buildFeedbackDraft, REPO_URL } from "./feedback.js";
-import { formatReport } from "./format.js";
+import { formatReport, writeSarifFileAtomic } from "./format.js";
 import type { ReportFormat } from "./format.js";
 import { handlePrGateCommand, handleRatchetCommand } from "./cliCommands.js";
 import { handleUpdateCommand } from "./updateCommand.js";
@@ -54,8 +54,8 @@ export function renderUsage(version: string, interactiveFooter: boolean): string
     `sovereign-repo-standard ${version}: audit and scaffold repositories against a senior-grade open-source bar.`,
     "",
     "Usage:",
-    "  sovereign-repo-standard audit [dir] [--json] [--format text|json|markdown] [--strict] [--fix] [--dry-run] [--github] [--repo owner/name] [--staged] [--no-guardrails]",
-    "  sovereign-repo-standard pr-gate [dir] [--strict] [--json] [--staged] [--no-guardrails]",
+    "  sovereign-repo-standard audit [dir] [--json] [--format text|json|markdown|sarif] [--sarif <path>] [--base <ref>] [--offline] [--strict] [--fix] [--dry-run] [--github] [--repo owner/name] [--staged] [--no-guardrails]",
+    "  sovereign-repo-standard pr-gate [dir] [--strict] [--json] [--sarif <path>] [--base <ref>] [--offline] [--staged] [--no-guardrails]",
     "  sovereign-repo-standard ratchet init [dir] [--force] [--dry-run] [--json]",
     "  sovereign-repo-standard init [dir] [--owner <org>] [--name <repo>] [--pr-gate] [--force] [--dry-run] [--json]",
     "  sovereign-repo-standard checklist [--json]",
@@ -118,7 +118,7 @@ function getCommandHandler(command: string): CommandHandler | null {
 }
 
 async function handleAudit(args: readonly string[], io: CliIo, version: string): Promise<number> {
-  const parsed = parseFlags(args, new Set(["--format", "--repo"]));
+  const parsed = parseFlags(args, new Set(["--format", "--repo", "--sarif", "--base"]));
   if (parsed.error) {
     io.stderr(parsed.error + "\n");
     return 2;
@@ -131,7 +131,7 @@ async function handleAudit(args: readonly string[], io: CliIo, version: string):
   if (!checkTargetOrPrintError(targetDir, io)) return 2;
   const format = resolveReportFormat(parsed);
   if (format === null) {
-    io.stderr("Unsupported --format value (expected text, json, or markdown)\n");
+    io.stderr("Unsupported --format value (expected text, json, markdown, or sarif)\n");
     return 2;
   }
   return executeAudit({ targetDir, format, parsed, io, version });
@@ -149,16 +149,29 @@ async function executeAudit(inp: AuditExecInput): Promise<number> {
   if (inp.parsed.flags.has("--fix")) {
     scaffoldRepo(inp.targetDir, { dryRun: inp.parsed.flags.has("--dry-run") });
   }
-  const repoSlug = inp.parsed.values.get("--repo");
-  const report = await auditRepo(inp.targetDir, {
-    strict: inp.parsed.flags.has("--strict"),
-    github: inp.parsed.flags.has("--github"),
-    toolVersion: inp.version, guardrails: { disabled: inp.parsed.flags.has("--no-guardrails"), staged: inp.parsed.flags.has("--staged") },
-    ...(repoSlug !== undefined ? { repoSlug } : {}),
+  const sarifPath = inp.parsed.values.get("--sarif");
+  try {
+    const report = await auditRepo(inp.targetDir, buildAuditOptions(inp));
+    if (sarifPath !== undefined) writeSarifFileAtomic(sarifPath, report);
+    inp.io.stdout(formatReport(report, inp.format));
+    return report.passed ? 0 : 1;
+  } catch (err: unknown) {
+    inp.io.stderr((err instanceof Error ? err.message : String(err)) + "\n");
+    return 2;
+  }
+}
+
+function buildAuditOptions(inp: AuditExecInput): Parameters<typeof auditRepo>[1] {
+  const { flags, values } = inp.parsed;
+  const repoSlug = values.get("--repo");
+  const baseRef = values.get("--base");
+  return {
+    strict: flags.has("--strict"), offline: flags.has("--offline"), github: flags.has("--github"),
+    toolVersion: inp.version,
+    guardrails: { disabled: flags.has("--no-guardrails"), staged: flags.has("--staged") },
+    ...(repoSlug !== undefined ? { repoSlug } : {}), ...(baseRef !== undefined ? { baseRef } : {}),
     ...(inp.io.ghRunner !== undefined ? { ghRunner: inp.io.ghRunner } : {}),
-  });
-  inp.io.stdout(formatReport(report, inp.format));
-  return report.passed ? 0 : 1;
+  };
 }
 
 function handleInit(args: readonly string[], io: CliIo): number {
@@ -311,7 +324,7 @@ function classifySimpleArg(arg: string, flags: Set<string>, positionals: string[
 
 function resolveReportFormat(parsed: ParsedArgs): ReportFormat | null {
   const raw = parsed.values.get("--format") ?? (parsed.flags.has("--json") ? "json" : "text");
-  return raw === "text" || raw === "json" || raw === "markdown" ? raw : null;
+  return raw === "text" || raw === "json" || raw === "markdown" || raw === "sarif" ? raw : null;
 }
 
 function checkTargetOrPrintError(targetDir: string, io: CliIo): boolean {

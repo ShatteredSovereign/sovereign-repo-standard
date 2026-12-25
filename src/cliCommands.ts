@@ -7,7 +7,7 @@
 import * as fs from "node:fs";
 import { auditRepo } from "./audit.js";
 import { hintForUnsupportedTargetPath } from "./crossHints.js";
-import { formatReport } from "./format.js";
+import { formatReport, writeSarifFileAtomic } from "./format.js";
 import { writeRatchetBaseline } from "./ratchet.js";
 
 /** Minimal I/O interface needed by extended CLI subcommands. */
@@ -16,24 +16,120 @@ export interface SubcommandIo {
   readonly stderr: (chunk: string) => void;
 }
 
-/** Handle `sovereign-repo-standard pr-gate [dir] [--strict] [--json]`. */
+interface ParsedPrGateArgs {
+  readonly flags: Set<string>;
+  readonly targetDir: string;
+  readonly baseRef?: string;
+  readonly sarifPath?: string;
+  readonly error?: string;
+}
+
+const PR_GATE_VALUE_FLAGS = new Set(["--base", "--sarif"]);
+
+/** Handle `sovereign-repo-standard pr-gate [dir] [--strict] [--json] [--sarif <path>] [--base <ref>] [--offline]`. */
 export async function handlePrGateCommand(
   args: readonly string[],
   io: SubcommandIo,
   version: string,
 ): Promise<number> {
-  const strict = args.includes("--strict");
-  const json = args.includes("--json");
-  const targetDir = args.find((a) => !a.startsWith("-")) ?? ".";
-  if (!assertDirOrError(targetDir, io)) return 2;
+  const parsed = parsePrGateArgs(args);
+  if (parsed.error !== undefined) {
+    io.stderr(parsed.error + "\n");
+    return 2;
+  }
+  if (!assertDirOrError(parsed.targetDir, io)) return 2;
+  return executePrGate(parsed, io, version);
+}
 
-  const report = await auditRepo(targetDir, {
-    strict,
-    toolVersion: version,
-    guardrails: { disabled: args.includes("--no-guardrails"), staged: args.includes("--staged") },
-  });
-  io.stdout(formatReport(report, json ? "json" : "markdown"));
+async function executePrGate(
+  parsed: ParsedPrGateArgs,
+  io: SubcommandIo,
+  version: string,
+): Promise<number> {
+  try {
+    const report = await auditRepo(parsed.targetDir, buildPrGateOptions(parsed, version));
+    return emitPrGateReport(parsed, report, io);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    io.stderr(msg + "\n");
+    return 2;
+  }
+}
+
+function emitPrGateReport(
+  parsed: ParsedPrGateArgs,
+  report: Awaited<ReturnType<typeof auditRepo>>,
+  io: SubcommandIo,
+): number {
+  if (parsed.sarifPath !== undefined) writeSarifFileAtomic(parsed.sarifPath, report);
+  io.stdout(formatReport(report, parsed.flags.has("--json") ? "json" : "markdown"));
   return report.passed ? 0 : 1;
+}
+
+function buildPrGateOptions(
+  parsed: ParsedPrGateArgs,
+  version: string,
+): Parameters<typeof auditRepo>[1] {
+  return {
+    strict: parsed.flags.has("--strict"),
+    offline: parsed.flags.has("--offline"),
+    toolVersion: version,
+    guardrails: {
+      disabled: parsed.flags.has("--no-guardrails"),
+      staged: parsed.flags.has("--staged"),
+    },
+    ...(parsed.baseRef !== undefined ? { baseRef: parsed.baseRef } : {}),
+  };
+}
+
+function parsePrGateArgs(args: readonly string[]): ParsedPrGateArgs {
+  const flags = new Set<string>();
+  const positionals: string[] = [];
+  const values = new Map<string, string>();
+  let idx = 0;
+
+  while (idx < args.length) {
+    const step = consumePrGateArg(args, idx, { flags, positionals, values });
+    if (step.error !== undefined) {
+      return { flags, targetDir: ".", error: step.error };
+    }
+    idx = step.nextIndex;
+  }
+  return finalizePrGateArgs(flags, positionals, values);
+}
+
+function consumePrGateArg(
+  args: readonly string[],
+  idx: number,
+  acc: { readonly flags: Set<string>; readonly positionals: string[]; readonly values: Map<string, string> },
+): { readonly nextIndex: number; readonly error?: string } {
+  const arg = args[idx] ?? "";
+  if (!PR_GATE_VALUE_FLAGS.has(arg)) {
+    if (arg.startsWith("-")) acc.flags.add(arg);
+    else acc.positionals.push(arg);
+    return { nextIndex: idx + 1 };
+  }
+  const next = args[idx + 1];
+  if (next === undefined || next.startsWith("--")) {
+    return { nextIndex: idx + 1, error: `Missing value for ${arg}` };
+  }
+  acc.values.set(arg, next);
+  return { nextIndex: idx + 2 };
+}
+
+function finalizePrGateArgs(
+  flags: Set<string>,
+  positionals: readonly string[],
+  values: ReadonlyMap<string, string>,
+): ParsedPrGateArgs {
+  const baseRef = values.get("--base");
+  const sarifPath = values.get("--sarif");
+  return {
+    flags,
+    targetDir: positionals[0] ?? ".",
+    ...(baseRef !== undefined ? { baseRef } : {}),
+    ...(sarifPath !== undefined ? { sarifPath } : {}),
+  };
 }
 
 /** Handle `sovereign-repo-standard ratchet init [dir] [--force] [--dry-run] [--json]`. */

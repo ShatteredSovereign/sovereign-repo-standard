@@ -52,14 +52,17 @@ sovereign-repo-standard audit .
 # Audit the current repository
 sovereign-repo-standard audit .
 
-# Deterministic JSON output (CI / automation)
+# Deterministic JSON or SARIF 2.1.0 output (CI / GitHub Code Scanning)
 sovereign-repo-standard audit . --json
+sovereign-repo-standard audit . --format sarif
+sovereign-repo-standard audit . --strict --sarif results.sarif
 
-# Strict mode (warnings also fail with exit code 1)
-sovereign-repo-standard audit . --strict
+# PR diff mode: scope file-level source, architecture, and security checks to <ref>...HEAD
+sovereign-repo-standard audit . --base origin/main --strict
+sovereign-repo-standard pr-gate . --base origin/main --strict --sarif pr-gate.sarif
 
-# GitHub PR-gate Markdown summary (score, complexity hotspots, ratchet deltas)
-sovereign-repo-standard pr-gate . --strict
+# Strictly zero-network local audit (skips guardrails.npm-audit)
+sovereign-repo-standard audit . --offline --strict
 
 # Scan staged content with the composed guardrails secret scan, or skip the guardrails checks
 sovereign-repo-standard audit . --staged
@@ -144,13 +147,17 @@ if (!report.passed) {
 - **Composed sovereign-repo-guardrails checks (`guardrails.*`, v0.5.0)**: every `audit` and `pr-gate` run also calls the public API of [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) `^0.4.1`, so one audit catches guardrails issues too. No rule is reimplemented here; each check uses the same pass/fail rule as the guardrails CLI:
   - `guardrails.secrets` (**fail**): credential-shaped text in git-tracked files (every file when the target is not a git work tree). Findings name file, line, and kind, never the matched text. `--staged` scans the git index instead, as a pre-commit hook would.
   - `guardrails.dead-exports` (**fail**): exports under `src/` that nothing uses (`unused`). Public entry points (`exports`, `main`, `bin`, mapped from `dist/` to `src/`, plus `src/index.ts`, `src/bin.ts`, `src/cli.ts`) are exempt. Advisory categories (`tests-only`, `own-file-only`, `command-only`) are counted in the message but do not fail, matching `dead-exports --fail`. Skipped when there is no `src/` or no TypeScript 5/6 compiler API is resolvable. Fails when guardrails cannot read every tracked source file (missing or unreadable files, unreadable directories, or a `git ls-files` error).
-  - `guardrails.npm-audit` (**fail** on high or critical advisories, matching the default `--fail-on high`; **warn** when `npm audit` cannot run, for example offline; **skip** without a `package-lock.json`). This check runs `npm audit`, so it needs network access and its result depends on the npm advisory database at run time.
+  - `guardrails.npm-audit` (**fail** on high or critical advisories, matching the default `--fail-on high`; **warn** when `npm audit` cannot run, for example offline; **skip** when `--offline` is passed or without a `package-lock.json`). This check runs `npm audit`, so it contacts the npm advisory endpoint unless `--offline` or `--no-guardrails` is set.
   - `guardrails.ratchet` (**fail** when a smell count rises above `.guardrails-baseline.json`, or when that file is malformed; **skip** when there is no baseline).
-  - `--no-guardrails` skips all four checks (reported as `skip`). `auditRepo(dir, { guardrails: { disabled, staged, auditRunner } })` exposes the same options to library callers.
-  - sovereign-repo-guardrails 0.4.1 has no `--base` diff mode, so there is no `--base` flag to forward; `--staged` is its only change-scoped mode. guardrails stays available as a standalone fast PR/diff gate.
+  - `--no-guardrails` skips all four checks (reported as `skip`); `--offline` skips only `guardrails.npm-audit` for a strictly zero-network local audit. `auditRepo(dir, { offline, baseRef, guardrails: { disabled, staged, offline, auditRunner } })` exposes these options to library callers.
 
-- **Verification & Ratchet**: `test:coverage` script, per-file line coverage floor when coverage JSON is present (warn < 70%, fail < 50%), red-team/hostile-input tests, reproducible `scripts/benchmark.*` + `docs/BENCHMARK.md` evidence, live `smoke` play-test script, `.sovereign-ratchet.json` no-regression checks, and deterministic institutional failure-mode gates (`architecture.fail-open-fallback`, `verification.git-scope-hygiene`, `verification.fault-injection-tests`) documented in the [Failure-Mode Registry](docs/FAILURE_MODES.md).
-- **Source sink checks (`security.shell-injection`, `security.prototype-pollution`, v0.6.4)**: `security.shell-injection` (`FM-010`) flags `child_process` `exec`/`execSync` calls whose command is not a static string literal or no-substitution template literal, and `spawn`/`spawnSync`/`execFile`/`execFileSync`/`fork` calls with `shell` set to anything other than `false`; annotate a reviewed exception with `// shell-injection-ok: <reason>`. `security.prototype-pollution` (`FM-014`) flags direct `Object.prototype`/`__proto__` mutation and unguarded dynamic property writes keyed by `for...in`, `Object.keys`/`Object.entries`/`Object.getOwnPropertyNames`/`Reflect.ownKeys` iteration, or recursive merge/deep-set parameters; annotate a reviewed exception with `// prototype-pollution-ok: <reason>`. Both scan `src/` (excluding tests and declaration files) and fail closed on unreadable or truncated source files. With these two additions, a local audit reports 72 checks (70 in v0.6.3).
+- **Verification & Ratchet**: `test:coverage` script, per-file line coverage floor when coverage JSON is present (warn < 70%, fail < 50%), red-team/hostile-input tests, reproducible `scripts/benchmark.*` + `docs/BENCHMARK.md` evidence, live `smoke` play-test script, `.sovereign-ratchet.json` no-regression checks, and deterministic institutional failure-mode gates documented in the [Failure-Mode Registry](docs/FAILURE_MODES.md). Across the 25 registry entries (`FM-001`–`FM-025`), **8 are enforced by shipped automated checks** (`FM-001`–`FM-005`, `FM-012`, `FM-014`, `FM-015`), **2 are partially automated / static-signal checks** (`FM-010`, `FM-019`), **8 are marked Candidate** (not yet automated), and **7 are hostile-reviewer / architecture gates**.
+- **Source sink checks (`security.shell-injection`, `security.prototype-pollution`)**: `security.shell-injection` (`FM-010`) flags `child_process` `exec`/`execSync` calls whose command is not a static string literal or no-substitution template literal, and `spawn`/`spawnSync`/`execFile`/`execFileSync`/`fork` calls with `shell` set to anything other than `false`; annotate a reviewed exception with `// shell-injection-ok: <reason>`. `security.prototype-pollution` (`FM-014`) flags direct `Object.prototype`/`__proto__` mutation and unguarded dynamic property writes keyed by `for...in`, `Object.keys`/`Object.entries`/`Object.getOwnPropertyNames`/`Reflect.ownKeys` iteration, or recursive merge/deep-set parameters; annotate a reviewed exception with `// prototype-pollution-ok: <reason>`. Both scan `src/` (excluding tests and declaration files) and fail closed on unreadable or truncated source files.
+- **Type-aware & Packaging Checks (74 checks total)**:
+  - `types.floating-promises`: uses the optional `typescript` peer dependency's `TypeChecker` to flag unhandled floating promises (async calls and Thenables discarded as bare statements; annotate intentional fire-and-forget with `void` or `// floating-promise-ok: <reason>`). Gracefully skips when `typescript` is not installed.
+  - `tsconfig.json` `paths` alias resolution: resolves aliased local imports (such as `@/*`) in circular-import, module-coupling, and layer-boundary analysis.
+  - `package.exports-targets`: deterministic `publint`/`attw`-style verification of `package.json` `exports`, `main`, `types`, `bin`, and `files` — catches broken built targets, missing `.d.ts` declarations, `"types"` ordered after runtime conditions, targets omitted from `"files"`, and ESM/CJS condition mismatches.
+  - **SARIF 2.1.0 & PR diff mode**: `--format sarif` / `--sarif <path>` emits valid SARIF 2.1.0 JSON for GitHub Code Scanning; `--base <ref>` scopes file-level source, architecture, and security checks to files changed in `<ref>...HEAD` (with strict ref validation against option/shell injection).
 
 - **Docs & Issue Templates**: `README.md` (usage/install presence), `LICENSE`, `SECURITY.md` (private vulnerability reporting), `CONTRIBUTING.md`, `CHANGELOG.md`, `.github/ISSUE_TEMPLATE/{bug_report,feature_request,config}.yml`.
 - **`package.json` Hygiene**: metadata, `engines.node`, `files` allowlist, `exports`, verification scripts, lean runtime dependency count, and zero `preinstall`/`install`/`postinstall` hooks.
@@ -204,12 +211,12 @@ See [docs/BENCHMARK.md](docs/BENCHMARK.md) for measured timings, peak memory, an
 
 ## Scope & Known Limits
 
-- The v0.4.0 checks are lexical and token-based, not type-aware. `purity.floating-promises` only sees `.then()` chains, not unawaited calls to async functions. Dead-export detection treats a name as used if the same identifier appears anywhere else, so common names can hide an unused export. Clone detection compares normalized tokens, so boilerplate under 200 tokens is intentionally ignored.
+- The v0.4.0 quality-wave checks are lexical and token-based (`purity.floating-promises` only sees `.then()` chains). When the optional `typescript` peer dependency is installed, `types.floating-promises` runs the real TypeScript `TypeChecker` to catch unawaited async calls and Thenables too. Clone detection compares normalized tokens, so boilerplate under 200 tokens is intentionally ignored.
 
 - **Not a git-history secret scanner**: `workflows.no-leaked-secrets` checks workflow YAML files for obvious hardcoded token prefixes, not full repository history or entropy scanning. Since v0.5.0 every audit runs the [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) secret scan (`guardrails.secrets`), which reads current files, not git history; it inherits that scanner's documented limits (for example encoded or split keys).
 - **Static YAML & source heuristics**: workflow and CLI checks intentionally avoid executing untrusted repository code or heavy YAML/AST parsers so auditing untrusted repos stays fast, dependency-free, and safe against ReDoS. Unusual YAML anchors or dynamically constructed CLI flags may require manual review.
 - **Deterministic static analysis, not full semantic review**: structural complexity, Ousterhout design heuristics, invisible-Unicode detection, and multi-signal/n-gram prompt-injection scanning block stealth attacks, slop, and sabotage deterministically without an LLM, but a polite, syntactically clean PR that subtly breaks domain logic with ordinary prose still requires tests and human/semantic review.
-- **Zero-network by default**: `audit` and `init` never make network calls unless `--github` is explicitly passed; `check-update` and `update` only contact npm when manually invoked. The offline build-age hint never contacts the network.
+- **Network behavior & `--offline` mode**: `init`, `ratchet`, `checklist`, and the offline build-age hint make zero network calls; `check-update` and `update` only contact npm when manually invoked. During `audit` and `pr-gate`, every local check is offline **except** `guardrails.npm-audit` (which invokes `npm audit` against the npm advisory endpoint when `package-lock.json` is present) and optional `--github` (which queries GitHub via `gh`). Pass `--offline` (or `--no-guardrails`) for a strictly zero-network local audit (`--offline` cannot be combined with `--github`).
 
 ## Star & Feedback
 

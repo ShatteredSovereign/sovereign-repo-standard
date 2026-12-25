@@ -6,6 +6,8 @@
  */
 
 import { analyzeImportGraph, extractRelativeImports } from "../analyzer/importGraph.js";
+import { loadTsconfigPaths } from "../analyzer/tsconfigPaths.js";
+import type { TsconfigPathConfig } from "../analyzer/tsconfigPaths.js";
 import { analyzeTsFile } from "../analyzer/tsMetrics.js";
 import type { AnalyzedFile } from "../analyzer/tsMetrics.js";
 import { readRepoFileBounded } from "../fsSafe.js";
@@ -51,10 +53,12 @@ export function runArchitectureChecks(
     };
   }
 
-  const parsed = analyzeSourceFiles(ctx, srcFiles);
+  const tsconfigPaths = loadTsconfigPaths(ctx.rootDir, ctx.maxFileBytes);
+  const parsed = analyzeSourceFiles(ctx, srcFiles, tsconfigPaths);
   const graph = analyzeImportGraph(
     parsed.analyzed.map((a) => a.file),
     parsed.rawImports,
+    tsconfigPaths,
   );
   const files = parsed.analyzed.map((a) => ({
     ...a,
@@ -65,7 +69,11 @@ export function runArchitectureChecks(
   return { checks, files, analyzed: parsed.analyzedFiles, summary, accounting: parsed.accounting };
 }
 
-function analyzeSourceFiles(ctx: CheckContext, srcFiles: readonly string[]): {
+function analyzeSourceFiles(
+  ctx: CheckContext,
+  srcFiles: readonly string[],
+  tsconfigPaths: TsconfigPathConfig | null,
+): {
   readonly rawImports: Map<string, readonly string[]>;
   readonly analyzedFiles: AnalyzedFile[];
   readonly analyzed: FileMetricSummary[];
@@ -84,7 +92,7 @@ function analyzeSourceFiles(ctx: CheckContext, srcFiles: readonly string[]): {
     }
     if (readRes.truncated) truncated.push(file);
     const out = analyzeTsFile(file, readRes.content);
-    rawImports.set(file, extractRelativeImports(out.tokens));
+    rawImports.set(file, extractRelativeImports(out.tokens, tsconfigPaths));
     analyzedFiles.push(out);
     analyzed.push(out.summary);
   }

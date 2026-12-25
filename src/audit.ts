@@ -18,14 +18,16 @@ import {
   runGitHubChecks,
   runHygieneChecks,
   runPackageJsonChecks,
+  runQualityWaveChecks,
   runSecurityChecks,
+  runSourceSinkChecks,
+  runTsTypeAwareChecks,
   runVerificationChecks,
   runWorkflowChecks,
-  runSourceSinkChecks,
 } from "./checks/index.js";
 import { loadStandardConfig } from "./config.js";
 import { DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_SCAN_FILES, listRepoFilesSafe } from "./fsSafe.js";
-import { runQualityWaveChecks } from "./checks/qualityWave.js";
+import { listChangedFilesSinceBase } from "./gitDiff.js";
 import { runGuardrailsAudit } from "./checks/guardrails.js";
 import { evaluateRatchet } from "./ratchet.js";
 import { evaluateScanCompleteness, reconcileScanAccounting } from "./scanAccounting.js";
@@ -55,6 +57,9 @@ export async function auditRepo(
   options: AuditOptions = {},
 ): Promise<AuditReport> {
   const resolvedRoot = assertTargetDir(targetDir);
+  if (options.offline === true && options.github === true) {
+    throw new Error("Cannot combine --offline with --github (GitHub checks require network access).");
+  }
   const opts = normalizeAuditOptions(options);
   const local = runLocalAuditChecks(resolvedRoot, opts, options);
 
@@ -77,6 +82,7 @@ export async function auditRepo(
     metrics: local.metrics,
     ...(local.ratchet !== undefined ? { ratchet: local.ratchet } : {}),
     scanAccounting: local.scanAccounting,
+    ...(local.baseRef !== undefined ? { baseRef: local.baseRef, changedFiles: local.changedFiles } : {}),
   };
 }
 
@@ -91,14 +97,18 @@ function runLocalAuditChecks(
   readonly scanAccounting: ScanAccounting;
   readonly targetName: string;
   readonly repository: unknown;
+  readonly baseRef?: string;
+  readonly changedFiles?: readonly string[];
 } {
   const listing = listRepoFilesSafe(resolvedRoot, ".", { maxFiles: opts.maxScanFiles });
+  const diffScope = resolveDiffScope(resolvedRoot, listing.files, options);
   const ctx = { rootDir: resolvedRoot, maxFileBytes: opts.maxFileBytes, files: listing.files };
+  const fileCtx = { rootDir: resolvedRoot, maxFileBytes: opts.maxFileBytes, files: diffScope.scopedFiles };
   const config = loadStandardConfig(resolvedRoot, opts.maxFileBytes, pickConfigOverrides(options));
 
   const pkgOut = runPackageJsonChecks(ctx);
-  const archOut = runArchitectureChecks(ctx, config.thresholds);
-  const secOut = runSecurityChecks(ctx, config.security);
+  const archOut = runArchitectureChecks(fileCtx, config.thresholds);
+  const secOut = runSecurityChecks(fileCtx, config.security);
   const guardrailsOut = runGuardrailsAudit(resolvedRoot, opts.maxFileBytes, opts.guardrails);
   const verifyOut = runVerificationChecks(ctx, pkgOut.pkg, config.thresholds);
   const scanAccounting = buildScanAccounting({
@@ -111,12 +121,17 @@ function runLocalAuditChecks(
   });
   const metrics: ArchitectureSummary = { ...archOut.summary, minFileCoveragePct: verifyOut.minFileCoveragePct };
   const ratchetOut = evaluateRatchet(resolvedRoot, opts.maxFileBytes, metrics);
+  const tsChecks = runTsTypeAwareChecks({
+    rootDir: resolvedRoot,
+    files: fileCtx.files,
+    ...(options.tsModule !== undefined ? { tsModule: options.tsModule as never } : {}),
+  });
 
   const checks: CheckResult[] = [
     ...runDocsChecks(ctx), ...pkgOut.checks, ...runWorkflowChecks(ctx), ...runCliAndReproChecks(ctx, pkgOut.pkg),
-    ...archOut.checks, ...runDesignChecks(ctx, archOut.analyzed, config.design), ...runHygieneChecks(ctx, pkgOut.pkg, archOut.files),
-    ...secOut.checks, ...runQualityWaveChecks(ctx), ...guardrailsOut.checks,
-    ...runFailureModeChecks(ctx), ...runSourceSinkChecks(ctx), evaluateScanCompleteness(scanAccounting), ...verifyOut.checks, ratchetOut.check,
+    ...archOut.checks, ...runDesignChecks(fileCtx, archOut.analyzed, config.design), ...runHygieneChecks(fileCtx, pkgOut.pkg, archOut.files),
+    ...secOut.checks, ...runQualityWaveChecks(fileCtx), ...tsChecks, ...guardrailsOut.checks,
+    ...runFailureModeChecks(fileCtx), ...runSourceSinkChecks(fileCtx), evaluateScanCompleteness(scanAccounting), ...verifyOut.checks, ratchetOut.check,
   ];
   return {
     checks,
@@ -125,6 +140,7 @@ function runLocalAuditChecks(
     scanAccounting,
     targetName: pkgOut.pkg?.name ?? path.basename(resolvedRoot),
     repository: pkgOut.pkg?.repository,
+    ...(diffScope.baseRef !== undefined ? { baseRef: diffScope.baseRef, changedFiles: diffScope.changedFiles } : {}),
   };
 }
 
@@ -140,7 +156,10 @@ function normalizeAuditOptions(options: AuditOptions): {
     maxScanFiles: options.maxScanFiles ?? DEFAULT_MAX_SCAN_FILES,
     strict: options.strict ?? false,
     toolVersion: options.toolVersion ?? TOOL_VERSION,
-    guardrails: options.guardrails ?? {},
+    guardrails: {
+      ...(options.guardrails ?? {}),
+      ...(options.offline === true ? { offline: true } : {}),
+    },
   };
 }
 
@@ -205,4 +224,18 @@ function buildScanAccounting(args: BuildScanAccountingArgs): ScanAccounting {
     ...(args.guardrailsSecrets !== undefined ? { guardrailsSecrets: args.guardrailsSecrets } : {}),
     ...(args.gitFilesRunner !== undefined ? { gitFilesRunner: args.gitFilesRunner } : {}),
   });
+}
+
+function resolveDiffScope(
+  resolvedRoot: string,
+  allFiles: readonly string[],
+  options: AuditOptions,
+): { readonly scopedFiles: readonly string[]; readonly baseRef?: string; readonly changedFiles?: readonly string[] } {
+  if (options.baseRef === undefined) {
+    return { scopedFiles: allFiles };
+  }
+  const changed = listChangedFilesSinceBase(resolvedRoot, options.baseRef, options.gitDiffRunner);
+  const changedSet = new Set(changed);
+  const scopedFiles = allFiles.filter((file) => changedSet.has(file));
+  return { scopedFiles, baseRef: options.baseRef, changedFiles: changed };
 }

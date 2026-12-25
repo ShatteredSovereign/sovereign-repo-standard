@@ -4,6 +4,8 @@
  * @packageDocumentation
  */
 
+import type { GitDiffRunner } from "./gitDiff.js";
+
 /** Category of an audit check. */
 export type CheckCategory =
   | "architecture"
@@ -283,6 +285,8 @@ export interface AuditReport {
   readonly metrics?: ArchitectureSummary;
   readonly ratchet?: RatchetEvaluation;
   readonly scanAccounting?: ScanAccounting;
+  readonly baseRef?: string;
+  readonly changedFiles?: readonly string[];
 }
 
 /** Command runner signature for optional GitHub metadata queries. */
@@ -293,10 +297,15 @@ export interface GhCommandRunner {
 /** Options controlling auditRepo behavior. */
 export interface AuditOptions {
   readonly strict?: boolean;
-  /** Composed sovereign-repo-guardrails checks: disable them, scan staged content, or inject an npm audit runner. */
+  /** Skip network-dependent checks (such as guardrails.npm-audit) for a strictly zero-network local audit. */
+  readonly offline?: boolean;
+  /** Scope file-level source, architecture, and security checks to files changed in `<baseRef>...HEAD`. */
+  readonly baseRef?: string;
+  /** Composed sovereign-repo-guardrails checks: disable them, scan staged content, skip network audit, or inject a runner. */
   readonly guardrails?: {
     readonly disabled?: boolean;
     readonly staged?: boolean;
+    readonly offline?: boolean;
     readonly auditRunner?: (directory: string, production: boolean) => { readonly stdout: string; readonly error?: string };
   };
   readonly github?: boolean;
@@ -306,6 +315,9 @@ export interface AuditOptions {
   readonly toolVersion?: string;
   readonly ghRunner?: GhCommandRunner;
   readonly gitFilesRunner?: GitFilesRunner;
+  readonly gitDiffRunner?: GitDiffRunner;
+  /** Injectable TypeScript module for testing optional peer behavior (pass null to simulate absent peer). */
+  readonly tsModule?: unknown;
   readonly thresholds?: Partial<ArchitectureThresholds>;
   readonly design?: Partial<DesignConfig>;
   readonly security?: Partial<SecurityConfig>;

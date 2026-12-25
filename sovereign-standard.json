@@ -3,7 +3,8 @@
     "allowChildProcess": [
       "src/checks/github.ts",
       "src/selfUpdate.ts",
-      "src/scanAccounting.ts"
+      "src/scanAccounting.ts",
+      "src/gitDiff.ts"
     ],
     "ignorePromptInjectionPaths": [
       "src/analyzer/promptInjection.ts",

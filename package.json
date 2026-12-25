@@ -67,5 +67,13 @@
   "homepage": "https://github.com/ShatteredSovereign/sovereign-repo-standard#readme",
   "dependencies": {
     "sovereign-repo-guardrails": "^0.4.1"
+  },
+  "peerDependencies": {
+    "typescript": ">=5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "typescript": {
+      "optional": true
+    }
   }
 }
