@@ -2,6 +2,10 @@
 
 All notable changes to `sovereign-repo-standard` are documented here.
 
+## [Unreleased]
+
+- Expanded the [Failure-Mode Registry](docs/FAILURE_MODES.md) to version `1.1.0` with `FM-006` through `FM-025`, drawn from public failure catalogs (MITRE CWE, OWASP LLM Top 10 2025, OWASP Agentic Top 10 2026, OWASP CI/CD Top 10, CVEs, and public postmortems). Added an index table and a classification tag (shipped deterministic check, candidate deterministic check, or hostile-reviewer/architecture gate) plus public references to every entry. `FM-001` through `FM-005` are otherwise unchanged. Documentation only; no check behavior changed.
+
 ## [0.6.3] - 2026-12-24
 
 - Added the public, versioned [Failure-Mode Registry](docs/FAILURE_MODES.md) (`FM-001` through `FM-005`) capturing real edge cases caught in production and outside review (fail-open defaults, git/filesystem scope mismatch, cross-tool contract drift, happy-path-only testing, and silent error swallowing in `catch` blocks).
