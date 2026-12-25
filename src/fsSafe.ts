@@ -100,6 +100,9 @@ function nearestExistingAncestor(target: string, stopAt: string): string | null 
   return null;
 }
 
+const NOFOLLOW_FLAG = (fs.constants as { O_NOFOLLOW?: number }).O_NOFOLLOW ?? 0;
+const READ_OPEN_FLAGS = fs.constants.O_RDONLY | NOFOLLOW_FLAG;
+
 /**
  * Safely read a UTF-8 text file inside rootDir with a strict byte cap.
  */
@@ -108,25 +111,29 @@ export function readRepoFileBounded(
   relPath: string,
   maxBytes: number = DEFAULT_MAX_FILE_BYTES,
 ): BoundedReadResult {
+  if (!Number.isFinite(maxBytes) || maxBytes < 1) {
+    return emptyRead(false, "maxBytes must be a finite positive number");
+  }
   const resolved = resolveContainedPath(rootDir, relPath);
   if (resolved === null) {
     return emptyRead(false, "Path escapes repository root or is invalid");
   }
-  const stat = safeStatFile(resolved);
-  if (stat === null) return emptyRead(false);
-  if (!stat.isFile()) return emptyRead(false, "Not a regular file");
-  return readFdBounded(resolved, stat.size, Math.max(1, maxBytes));
+  return readFdBounded(resolved, Math.floor(maxBytes));
 }
 
-function readFdBounded(resolved: string, fileSize: number, cap: number): BoundedReadResult {
-  const toRead = Math.min(fileSize, cap);
+function readFdBounded(resolved: string, cap: number): BoundedReadResult {
   let fd: number | null = null;
   try {
-    fd = fs.openSync(resolved, "r");
+    fd = fs.openSync(resolved, READ_OPEN_FLAGS);
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) return emptyRead(false, "Not a regular file");
+    const toRead = Math.min(stat.size, cap);
     const buf = Buffer.allocUnsafe(toRead);
     const bytesRead = fs.readSync(fd, buf, 0, toRead, 0);
-    return { exists: true, content: buf.subarray(0, bytesRead).toString("utf8"), truncated: fileSize > cap, bytesRead };
+    return { exists: true, content: buf.subarray(0, bytesRead).toString("utf8"), truncated: stat.size > cap, bytesRead };
   } catch (err: unknown) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") return emptyRead(false);
     return emptyRead(true, err instanceof Error ? err.message : "Failed to read file");
   } finally {
     closeFdBestEffort(fd);
@@ -142,13 +149,6 @@ function closeFdBestEffort(fd: number | null): void {
   }
 }
 
-function safeStatFile(target: string): fs.Stats | null {
-  try {
-    return fs.statSync(target);
-  } catch {
-    return null;
-  }
-}
 
 function emptyRead(exists: boolean, error?: string): BoundedReadResult {
   return { exists, content: null, truncated: false, bytesRead: 0, ...(error !== undefined ? { error } : {}) };
@@ -201,8 +201,8 @@ export function listRepoFilesSafe(
   }
   const walkCtx: WalkContext = {
     canonicalRoot,
-    maxFiles: options.maxFiles ?? DEFAULT_MAX_SCAN_FILES,
-    maxDepth: options.maxDepth ?? DEFAULT_MAX_SCAN_DEPTH,
+    maxFiles: finiteNonNegativeOr(options.maxFiles, DEFAULT_MAX_SCAN_FILES),
+    maxDepth: finiteNonNegativeOr(options.maxDepth, DEFAULT_MAX_SCAN_DEPTH),
     visitedDirs: new Set<string>(),
     files: [],
     truncated: false,
@@ -304,4 +304,16 @@ function handleSafeEntry(w: WalkContext, targetReal: string, entryName: string, 
 
 function toPosixRel(root: string, absPath: string): string {
   return path.relative(root, absPath).split(path.sep).join("/");
+}
+
+function finiteNonNegativeOr(value: number | undefined, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.floor(value) : fallback;
+}
+
+function safeStatFile(target: string): fs.Stats | null {
+  try {
+    return fs.statSync(target);
+  } catch {
+    return null;
+  }
 }

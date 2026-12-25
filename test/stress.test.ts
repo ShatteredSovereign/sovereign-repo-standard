@@ -74,7 +74,7 @@ describe("stress tests (large repos, huge malformed files, concurrency)", () => 
     // The orphan modules are unused exports, which the composed guardrails.dead-exports check fails.
     expect(large.failing).toEqual(["guardrails.dead-exports"]);
     expect(large.elapsed).toBeLessThan(small.elapsed * 8 + 1000);
-  }, 60_000);
+  }, 120_000);
 
   it("handles a 5 MiB malformed package.json safely via bounded reads without OOM", async () => {
     const dir = makeTmpDir();

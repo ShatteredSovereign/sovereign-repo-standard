@@ -7,6 +7,7 @@
  * @packageDocumentation
  */
 
+import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { readRepoFileBounded, repoFileExists } from "./fsSafe.js";
@@ -65,7 +66,7 @@ export function writeRatchetBaseline(
   }
   const action = exists ? "overwritten" : "created";
   if (!dryRun) {
-    fs.writeFileSync(absPath, JSON.stringify(baseline, null, 2) + "\n", "utf8");
+    writeFileAtomic(absPath, JSON.stringify(baseline, null, 2) + "\n");
   }
   return { path: RATCHET_FILE_NAME, action, dryRun, baseline };
 }
@@ -202,11 +203,9 @@ function validateBaselineRecord(raw: Record<string, unknown>): RatchetBaseline |
     raw.swallowedCatches,
     raw.explicitAny,
   ];
-  if (!nums.every((n) => typeof n === "number" && Number.isFinite(n))) return null;
-  const cov = raw.minFileCoveragePct;
-  if (cov !== null && cov !== undefined && (typeof cov !== "number" || !Number.isFinite(cov))) {
-    return null;
-  }
+  if (!nums.every(isNonNegativeFinite)) return null;
+  const cov = parseCoveragePct(raw);
+  if (cov === "invalid") return null;
   return {
     schemaVersion: "1.0.0",
     maxFileLoc: raw.maxFileLoc as number,
@@ -219,10 +218,37 @@ function validateBaselineRecord(raw: Record<string, unknown>): RatchetBaseline |
     circularImports: raw.circularImports as number,
     swallowedCatches: raw.swallowedCatches as number,
     explicitAny: raw.explicitAny as number,
-    minFileCoveragePct: typeof cov === "number" ? cov : null,
+    minFileCoveragePct: cov,
   };
+}
+
+function isNonNegativeFinite(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+function parseCoveragePct(raw: Record<string, unknown>): number | null | "invalid" {
+  const cov = Object.hasOwn(raw, "minFileCoveragePct") ? raw.minFileCoveragePct : undefined;
+  if (cov === null || cov === undefined) return null;
+  return isNonNegativeFinite(cov) && cov <= 100 ? cov : "invalid";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function writeFileAtomic(absPath: string, payload: string): void {
+  const tmpPath = `${absPath}.${String(process.pid)}.${randomUUID()}.tmp`;
+  try {
+    const fd = fs.openSync(tmpPath, "wx", 0o600);
+    try {
+      fs.writeSync(fd, payload, null, "utf8");
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(tmpPath, absPath);
+  } catch (err: unknown) {
+    fs.rmSync(tmpPath, { force: true });
+    throw err;
+  }
 }

@@ -1,7 +1,7 @@
 # Failure-Mode Registry
 
-Version: `1.1.0`
-Last updated: `2026-12-24`
+Version: `1.2.0`
+Last updated: `2026-12-25`
 
 Every edge case caught in production, outside review, or red-teaming is recorded here and turned into a permanent deterministic check or regression test. No real catch is "just patched."
 
@@ -13,7 +13,7 @@ Version `1.1.0` adds `FM-006` through `FM-025`, drawn from public failure catalo
 
 ## Index
 
-Current coverage across the 25 entries (`FM-001`–`FM-025`): **8 shipped automated deterministic checks** (`FM-001`–`FM-005`, `FM-012`, `FM-014`, `FM-015`), **2 partially automated / static-signal checks** (`FM-010`, `FM-019`), **8 candidate checks** not yet automated (`FM-006`–`FM-009`, `FM-013`, `FM-016`, `FM-017`, `FM-023`), and **7 hostile-reviewer / architecture gates** (`FM-011`, `FM-018`, `FM-020`–`FM-022`, `FM-024`, `FM-025`).
+Current coverage across the 31 entries (`FM-001`–`FM-031`): **8 shipped automated deterministic checks** (`FM-001`–`FM-005`, `FM-012`, `FM-014`, `FM-015`), **2 partially automated / static-signal checks** (`FM-010`, `FM-019`), **12 candidate checks** not yet automated (`FM-006`–`FM-009`, `FM-013`, `FM-016`, `FM-017`, `FM-023`, `FM-026`, `FM-029`, `FM-030`, `FM-031`), and **9 hostile-reviewer / architecture gates** (`FM-011`, `FM-018`, `FM-020`–`FM-022`, `FM-024`, `FM-025`, `FM-027`, `FM-028`).
 
 | ID | Domain | Failure class | Classification |
 |---|---|---|---|
@@ -42,6 +42,12 @@ Current coverage across the 25 entries (`FM-001`–`FM-025`): **8 shipped automa
 | [FM-023](#fm-023-binary-floating-point-drift-in-monetary-math) | Deterministic ledgers, financial data, and backups | Binary floating-point drift in monetary math | Candidate |
 | [FM-024](#fm-024-non-idempotent-ingestion-and-duplicate-posting) | Deterministic ledgers, financial data, and backups | Non-idempotent ingestion and duplicate posting | Hostile-reviewer / architecture gate |
 | [FM-025](#fm-025-unverified-and-unrecoverable-backups) | Deterministic ledgers, financial data, and backups | Unverified and unrecoverable backups | Hostile-reviewer / architecture gate |
+| [FM-026](#fm-026-plain-object-lookup-tables-on-untrusted-tokens) | Security, supply chain, and CI gates | Plain-object lookup tables on untrusted tokens | Candidate |
+| [FM-027](#fm-027-magic-byte-polyglot-precedence) | Filesystem, archives, and cross-platform | Magic-byte polyglot precedence | Hostile-reviewer / architecture gate |
+| [FM-028](#fm-028-unbounded-parser-state-stack-depth-and-forged-header-allocation) | Filesystem, archives, and cross-platform | Unbounded parser state-stack depth and forged header allocation | Hostile-reviewer / architecture gate |
+| [FM-029](#fm-029-nan-and-non-finite-budget-and-threshold-bypass) | Fail-closed and audit integrity | `NaN` and non-finite budget and threshold bypass | Candidate |
+| [FM-030](#fm-030-synthetic-fallback-key-and-max_safe_integer-accumulator-collisions) | Fail-closed and audit integrity | Synthetic fallback key and `MAX_SAFE_INTEGER` accumulator collisions | Candidate |
+| [FM-031](#fm-031-cross-platform-symlink-enforcement-o_nofollow-absent-on-windows) | Filesystem, archives, and cross-platform | Cross-platform symlink enforcement (`O_NOFOLLOW` absent on Windows) | Candidate |
 
 ---
 
@@ -317,3 +323,69 @@ Current coverage across the 25 entries (`FM-001`–`FM-025`): **8 shipped automa
 - **What slipped through**: A backup job exits `0` while writing empty or partial files; checksums are never recorded or compared; no restore has ever been performed; recovery depends on the same tool, service, or machine that failed.
 - **Invariant**: Each backup records a manifest with per-file checksums and sizes, and the job verifies the written copy against the source before reporting success. Restores are drilled on a schedule into a clean location and verified against the manifest. Recovery instructions and checksums are stored with the backup so it can be restored with standard tools, without the application that created it.
 - **Automated check / regression test**: Fault-injection tests: simulate a truncated or zero-byte backup file and assert verification fails; corrupt one byte and assert checksum mismatch; run a full restore drill in CI or on schedule and compare restored content hashes to the manifest.
+
+---
+
+## FM-026: Plain-object lookup tables on untrusted tokens
+
+- **Failure class**: Prototype-chain read collisions on plain JS objects indexed by untrusted keys (extends `FM-014` from writes to reads).
+- **Classification**: Deterministic check (candidate)
+- **Reference**: [CWE-1321: Improperly Controlled Modification of Object Prototype Attributes](https://cwe.mitre.org/data/definitions/1321.html). Found across multiple extraction, intake, and routing repositories when untrusted XML entities (`&constructor;`), RTF control words, CLI subcommands, file extensions (`report.constructor`), or route keys were looked up on plain `Record<string, T>` objects or via `key in obj`.
+- **What slipped through**: Looking up `constructor`, `toString`, `valueOf`, or `hasOwnProperty` on a plain object returned `Object.prototype` functions instead of `undefined`, causing unhandled `TypeError` crashes, leaked function strings, or unintended command/route dispatch.
+- **Invariant**: Every lookup table indexed by untrusted or external tokens (XML entities, parser keywords, file extensions, CLI subcommands, route names, account/form/adapter codes) must use `Map` / `ReadonlyMap`, `Object.create(null)`, or an explicit `Object.hasOwn(table, key)` guard.
+- **Automated check / regression test**: Adversarial tests passing `constructor`, `toString`, `valueOf`, `__proto__`, and `hasOwnProperty` as entity names, extensions, CLI commands, and map keys, asserting clean rejection or `undefined` without throwing `TypeError` or leaking `function Object()`.
+
+---
+
+## FM-027: Magic-byte polyglot precedence
+
+- **Failure class**: Header-window magic scanning misclassifying polyglot files before checking exact offset-0 rival signatures.
+- **Classification**: Hostile-reviewer / architecture gate
+- **Reference**: [CWE-434: Unrestricted Upload of File with Dangerous Type](https://cwe.mitre.org/data/definitions/434.html); [CWE-436: Interpretation Conflict](https://cwe.mitre.org/data/definitions/436.html). Caught during `sovereign-pdf-extract` hardening when a PNG/JPEG/TIFF carrying `%PDF-1.7` inside its first 1024 bytes of metadata was misclassified as a PDF.
+- **What slipped through**: Scanning a 1024-byte header window for `%PDF-` before testing exact offset-0 magic signatures of rival formats allowed embedded metadata in images or archives to hijack file classification.
+- **Invariant**: File-type preflight must check exact offset-0 magic signatures of all known rival formats before running any windowed or heuristic magic scan.
+- **Automated check / regression test**: Polyglot red-team fixtures (e.g., valid PNG/JPEG/TIFF header at offset 0 with `%PDF-1.7` in metadata within the first 1024 bytes) asserting the offset-0 format wins or the polyglot is rejected.
+
+---
+
+## FM-028: Unbounded parser state-stack depth and forged header allocation
+
+- **Failure class**: Memory or CPU denial of service via unbalanced state-push operators or forged container directory/stream sizes.
+- **Classification**: Hostile-reviewer / architecture gate
+- **Reference**: [CWE-770: Allocation of Resources Without Limits or Throttling](https://cwe.mitre.org/data/definitions/770.html); [CWE-674: Uncontrolled Recursion](https://cwe.mitre.org/data/definitions/674.html). Caught during PDF graphics-state (`q` / `OPS.save`) and OLE2/ZIP container hardening.
+- **What slipped through**: Repeated unbalanced `OPS.save` (`q`) operators in a PDF content stream grew the graphics-state stack without bound, and forged large stream/directory lengths on tiny OLE2/ZIP containers could allocate excessive memory before output caps applied.
+- **Invariant**: Every parser state stack must enforce an explicit depth cap (for example, 1024), and every container stream or directory allocation must be bounded by actual walked container bytes and explicit entry-count ceilings.
+- **Automated check / regression test**: Adversarial fixtures with thousands of unbalanced push/save operators, truncated central-directory headers, and forged oversized stream lengths on small buffers, asserting bounded memory and deterministic error or cap behavior.
+
+---
+
+## FM-029: `NaN` and non-finite budget and threshold bypass
+
+- **Failure class**: Numeric caps, budgets, thresholds, and circuit breakers silently bypassed by `NaN`, `Infinity`, or negative values.
+- **Classification**: Deterministic check (candidate)
+- **Reference**: [CWE-682: Incorrect Calculation](https://cwe.mitre.org/data/definitions/682.html); [CWE-20: Improper Input Validation](https://cwe.mitre.org/data/definitions/20.html). Caught across model routing, guardrails, and standard config/file-read boundaries.
+- **What slipped through**: In JavaScript/TypeScript, `NaN > limit`, `size > NaN`, and `count >= NaN` all evaluate to `false`, and `Math.max(1, NaN)` evaluates to `NaN`. Passing `NaN` or `Infinity` as a cost budget, token cap, byte cap, or quality threshold silently disabled enforcement or caused silent zero-byte truncation.
+- **Invariant**: Every numeric cap, budget, byte limit, monetary amount, and threshold must be validated with `Number.isFinite(v)` and explicit range bounds (`v >= 0` or `v >= 1`) at the boundary, failing closed on invalid values.
+- **Automated check / regression test**: Fault-injection tests passing `Number.NaN`, `Number.POSITIVE_INFINITY`, `Number.NEGATIVE_INFINITY`, and negative numbers into every budget, byte-cap, and threshold option, asserting fail-closed rejection or safe default enforcement.
+
+---
+
+## FM-030: Synthetic fallback key and `MAX_SAFE_INTEGER` accumulator collisions
+
+- **Failure class**: Synthetic auto-generated map/accumulator keys colliding with untrusted literal IDs or losing precision above `Number.MAX_SAFE_INTEGER`.
+- **Classification**: Deterministic check (candidate)
+- **Reference**: [CWE-682: Incorrect Calculation](https://cwe.mitre.org/data/definitions/682.html); [CWE-840: Business Logic Errors](https://cwe.mitre.org/data/definitions/840.html). Caught during streaming LLM tool-call accumulator hardening.
+- **What slipped through**: Generating fallback keys like `fn_${size}` or `output_index:${idx}` without checking `map.has(key)` allowed a literal untrusted ID to collide with and overwrite a synthetic entry; incrementing an auto-key counter past `Number.MAX_SAFE_INTEGER` (`9007199254740992 + 1 === 9007199254740992`) silently overwrote prior entries.
+- **Invariant**: Before inserting a synthetic fallback key into an accumulator, verify `!map.has(key)` (advancing until unused) and keep numeric auto-key counters strictly within safe integers (`Number.isSafeInteger`).
+- **Automated check / regression test**: Adversarial tests feeding a literal ID equal to the next synthetic key (e.g. `fn_0`) alongside an anonymous item, and testing accumulator behavior near `Number.MAX_SAFE_INTEGER`, asserting zero silent overwrites.
+
+---
+
+## FM-031: Cross-platform symlink enforcement (`O_NOFOLLOW` absent on Windows)
+
+- **Failure class**: Relying solely on `fs.constants.O_NOFOLLOW` for symlink rejection, leaving Windows vulnerable because `O_NOFOLLOW` is `undefined` on Win32.
+- **Classification**: Deterministic check (candidate)
+- **Reference**: [CWE-59: Improper Link Resolution Before File Access](https://cwe.mitre.org/data/definitions/59.html); [CWE-367: Time-of-check Time-of-use Race Condition](https://cwe.mitre.org/data/definitions/367.html). Caught across CLI file readers during cross-platform hardening.
+- **What slipped through**: Code that passed `fs.constants.O_NOFOLLOW` alone to `openSync` silently evaluated to `0` (or `NaN`/`undefined`) on Windows, following symlinks without error, while code that used `lstatSync` alone left a TOCTOU window on POSIX.
+- **Invariant**: Pair explicit `lstatSync(path).isSymbolicLink()` rejection with `openSync(path, O_RDONLY | (O_NOFOLLOW ?? 0))` and `fstatSync(fd).isFile()` verification so both Windows and POSIX reject symlinks while POSIX closes the check-then-open TOCTOU window.
+- **Automated check / regression test**: Cross-platform symlink tests (and mocked `lstatSync`/`O_NOFOLLOW` checks) asserting symlinks and non-regular files are rejected on both POSIX and Windows.
