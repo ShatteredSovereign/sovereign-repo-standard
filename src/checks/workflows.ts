@@ -14,10 +14,14 @@
  */
 
 import { readRepoFileBounded } from "../fsSafe.js";
+import {
+  collectMutableActionRefs,
+  topLevelPermissionIssue,
+  workflowReadFailure,
+} from "./workflowPins.js";
+import type { WorkflowSource } from "./workflowPins.js";
 import type { CheckResult } from "../types.js";
 import type { CheckContext } from "./docs.js";
-
-const FLOATING_REFS = new Set(["main", "master", "latest", "head", "develop", "dev"]);
 
 const SECRET_LITERAL_PATTERNS: readonly RegExp[] = [
   /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/,
@@ -78,10 +82,10 @@ export function runWorkflowChecks(ctx: CheckContext): CheckResult[] {
     ];
   }
 
-  const parsedWorkflows = workflowFiles.map((filePath) => {
+  const parsedWorkflows: ParsedWorkflow[] = workflowFiles.map((filePath) => {
     const read = readRepoFileBounded(ctx.rootDir, filePath, ctx.maxFileBytes);
-    const lines = read.content !== null ? stripYamlComments(read.content) : [];
-    return { filePath, raw: read.content ?? "", lines };
+    const lines = read.content !== null ? stripYamlComments(read.content) : null;
+    return { filePath, raw: read.content ?? "", lines, truncated: read.truncated };
   });
 
   const results: CheckResult[] = [];
@@ -94,10 +98,9 @@ export function runWorkflowChecks(ctx: CheckContext): CheckResult[] {
   return results;
 }
 
-interface ParsedWorkflow {
-  readonly filePath: string;
+interface ParsedWorkflow extends WorkflowSource {
   readonly raw: string;
-  readonly lines: readonly string[];
+  readonly lines: readonly string[] | null;
 }
 
 function checkCiWorkflow(workflows: readonly ParsedWorkflow[]): CheckResult {
@@ -113,7 +116,7 @@ function checkCiWorkflow(workflows: readonly ParsedWorkflow[]): CheckResult {
       remediation: "Add .github/workflows/ci.yml running typecheck, lint, test, and build across OS matrix.",
     };
   }
-  const body = ci.lines.join("\n");
+  const body = (ci.lines ?? []).join("\n");
   const hasMatrix = body.includes("ubuntu-latest") && body.includes("windows-latest");
   if (!hasMatrix) {
     return {
@@ -149,8 +152,8 @@ function checkReleaseOidc(workflows: readonly ParsedWorkflow[]): CheckResult {
       remediation: "Add .github/workflows/release.yml with OIDC Trusted Publishing (permissions: id-token: write).",
     };
   }
-  const hasIdTokenWrite = rel.lines.some((line) => /^\s*id-token\s*:\s*write\s*$/i.test(line));
-  const usesLegacyToken = rel.lines.some((line) => /\b(?:NPM_TOKEN|NODE_AUTH_TOKEN)\b/.test(line));
+  const hasIdTokenWrite = (rel.lines ?? []).some((line) => /^\s*id-token\s*:\s*write\s*$/i.test(line));
+  const usesLegacyToken = (rel.lines ?? []).some((line) => /\b(?:NPM_TOKEN|NODE_AUTH_TOKEN)\b/.test(line));
   if (!hasIdTokenWrite) {
     return {
       id: "workflows.release-oidc",
@@ -184,22 +187,19 @@ function checkReleaseOidc(workflows: readonly ParsedWorkflow[]): CheckResult {
 }
 
 function checkPermissions(workflows: readonly ParsedWorkflow[]): CheckResult {
-  const missingPerm: string[] = [];
-  for (const wf of workflows) {
-    const hasPermissions = wf.lines.some((line) => /^\s*permissions\s*:/i.test(line));
-    if (!hasPermissions) {
-      missingPerm.push(wf.filePath);
-    }
-  }
-  if (missingPerm.length > 0) {
+  const issues = workflows
+    .map((wf) => workflowReadFailure(wf) ?? topLevelPermissionIssue(wf))
+    .filter((issue): issue is string => issue !== null);
+  if (issues.length > 0) {
     return {
       id: "workflows.permissions",
       category: "workflows",
       status: "fail",
       severity: "error",
-      path: missingPerm[0] ?? ".github/workflows",
-      message: `Workflow(s) missing explicit top-level or job permissions block: ${missingPerm.join(", ")}.`,
-      remediation: "Declare least-privilege permissions (e.g. `permissions: { contents: read }`) in every workflow.",
+      path: issues[0]?.split(" ")[0] ?? ".github/workflows",
+      message: `Workflow(s) without least-privilege top-level permissions: ${issues.join("; ")}.`,
+      remediation:
+        "Declare top-level `permissions: {}` or read-only scopes (e.g. `contents: read`) in every workflow, and grant write scopes only in the job that needs them (FM-015).",
     };
   }
   return {
@@ -208,12 +208,15 @@ function checkPermissions(workflows: readonly ParsedWorkflow[]): CheckResult {
     status: "pass",
     severity: "info",
     path: ".github/workflows",
-    message: "All workflow files declare explicit permissions.",
+    message: "All workflow files declare least-privilege top-level permissions (write scopes only at job level).",
   };
 }
 
 function checkPinnedActions(workflows: readonly ParsedWorkflow[]): CheckResult {
-  const badRefs = workflows.flatMap(collectUnpinnedRefs);
+  const badRefs = workflows.flatMap((wf) => {
+    const failure = workflowReadFailure(wf);
+    return failure !== null ? [failure] : collectMutableActionRefs(wf);
+  });
   if (badRefs.length > 0) {
     return {
       id: "workflows.pinned-actions",
@@ -221,8 +224,9 @@ function checkPinnedActions(workflows: readonly ParsedWorkflow[]): CheckResult {
       status: "fail",
       severity: "error",
       path: ".github/workflows",
-      message: `Workflow uses unpinned or floating action ref(s): ${badRefs.slice(0, 5).join(", ")}.`,
-      remediation: "Pin GitHub Actions to a version tag (e.g. @v4) or full 40-character commit SHA.",
+      message: `Workflow uses action ref(s) not pinned to an immutable commit SHA: ${badRefs.slice(0, 5).join(", ")}.`,
+      remediation:
+        "Pin every third-party action to a full 40-character commit SHA with a `# vX.Y.Z` comment, pin `docker://` images by `@sha256:` digest, and use local `./` actions for in-repo steps (FM-015).",
     };
   }
   return {
@@ -231,34 +235,15 @@ function checkPinnedActions(workflows: readonly ParsedWorkflow[]): CheckResult {
     status: "pass",
     severity: "info",
     path: ".github/workflows",
-    message: "All GitHub Actions uses references are pinned to version tags or commit SHAs.",
+    message: "All third-party GitHub Actions uses references are pinned to full 40-character commit SHAs.",
   };
-}
-
-function collectUnpinnedRefs(wf: ParsedWorkflow): string[] {
-  const bad: string[] = [];
-  for (const line of wf.lines) {
-    const issue = inspectUsesLine(wf.filePath, line);
-    if (issue !== null) bad.push(issue);
-  }
-  return bad;
-}
-
-function inspectUsesLine(filePath: string, line: string): string | null {
-  const match = /^\s*(?:-\s*)?uses\s*:\s*['"]?([^\s'"]+)['"]?/.exec(line);
-  const spec = match?.[1];
-  if (!spec || spec.startsWith("./") || spec.startsWith("docker://")) return null;
-  const atIdx = spec.lastIndexOf("@");
-  if (atIdx === -1) return `${filePath}: ${spec} (unpinned)`;
-  const ref = spec.slice(atIdx + 1).toLowerCase();
-  return !ref || FLOATING_REFS.has(ref) ? `${filePath}: ${spec}` : null;
 }
 
 function checkNpmCi(workflows: readonly ParsedWorkflow[]): CheckResult {
   const badInstall: string[] = [];
   for (const wf of workflows) {
-    const usesNpmInstall = wf.lines.some((line) => /\bnpm\s+(?:install|i)(?:\s|$)/.test(line));
-    const usesNpmCi = wf.lines.some((line) => /\bnpm\s+ci(?:\s|$)/.test(line));
+    const usesNpmInstall = (wf.lines ?? []).some((line) => /\bnpm\s+(?:install|i)(?:\s|$)/.test(line));
+    const usesNpmCi = (wf.lines ?? []).some((line) => /\bnpm\s+ci(?:\s|$)/.test(line));
     if (usesNpmInstall && !usesNpmCi) {
       badInstall.push(wf.filePath);
     }

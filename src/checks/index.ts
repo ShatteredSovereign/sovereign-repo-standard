@@ -16,3 +16,4 @@ export { runSecurityChecks } from "./security.js";
 export { runVerificationChecks } from "./verification.js";
 export { runQualityWaveChecks } from "./qualityWave.js";
 export { runWorkflowChecks } from "./workflows.js";
+export { runSourceSinkChecks } from "./sourceSinks.js";
