@@ -13,8 +13,8 @@ function makeTempDir(): string {
 
 function sampleSummary(): ArchitectureSummary {
   return {
-    filesScanned: 1,
-    totalLoc: 20,
+    filesAnalyzed: 1,
+    functionsAnalyzed: 1,
     maxFileLoc: 20,
     maxFunctionLoc: 10,
     maxParams: 2,
@@ -22,11 +22,14 @@ function sampleSummary(): ArchitectureSummary {
     maxCyclomatic: 2,
     maxCognitive: 2,
     maxFileCognitive: 4,
+    totalCognitive: 4,
+    maxFanOut: 1,
     circularImports: [],
     swallowedCatches: 0,
     explicitAny: 0,
     minFileCoveragePct: 95,
-    topHotspots: [],
+    hotspots: [],
+    fileHotspots: [],
   };
 }
 
