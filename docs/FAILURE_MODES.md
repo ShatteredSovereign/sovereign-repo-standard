@@ -13,6 +13,8 @@ Version `1.1.0` adds `FM-006` through `FM-025`, drawn from public failure catalo
 
 ## Index
 
+Current coverage across the 25 entries (`FM-001`–`FM-025`): **8 shipped automated deterministic checks** (`FM-001`–`FM-005`, `FM-012`, `FM-014`, `FM-015`), **2 partially automated / static-signal checks** (`FM-010`, `FM-019`), **8 candidate checks** not yet automated (`FM-006`–`FM-009`, `FM-013`, `FM-016`, `FM-017`, `FM-023`), and **7 hostile-reviewer / architecture gates** (`FM-011`, `FM-018`, `FM-020`–`FM-022`, `FM-024`, `FM-025`).
+
 | ID | Domain | Failure class | Classification |
 |---|---|---|---|
 | [FM-001](#fm-001-fail-open-defaults) | Fail-closed and audit integrity | Fail-open defaults | Shipped: `verification.scan-completeness`, `architecture.fail-open-fallback` |

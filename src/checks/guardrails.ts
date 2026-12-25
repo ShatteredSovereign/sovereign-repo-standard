@@ -35,6 +35,8 @@ export interface GuardrailsCheckOptions {
   readonly disabled?: boolean;
   /** Scan staged content (the git index) instead of tracked files (CLI `--staged`). */
   readonly staged?: boolean;
+  /** Skip network-dependent npm audit check (CLI `--offline`). */
+  readonly offline?: boolean;
   /** Injected npm audit runner, for deterministic tests. */
   readonly auditRunner?: AuditRunner;
 }
@@ -329,7 +331,7 @@ export function runGuardrailsAudit(
     checks: [
       secretsOut.check,
       deadExportsCheck(rootDir, maxFileBytes),
-      npmAuditCheck(rootDir, options.auditRunner),
+      options.offline === true ? result(NPM_AUDIT, "skip", "Skipped npm audit because --offline was set (zero network calls).") : npmAuditCheck(rootDir, options.auditRunner),
       ratchetCheck(rootDir),
     ],
     ...(secretsOut.accounting !== undefined ? { secretsAccounting: secretsOut.accounting } : {}),

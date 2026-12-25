@@ -8,6 +8,7 @@
 import { readRepoFileBounded } from "../fsSafe.js";
 import type { CheckResult } from "../types.js";
 import type { CheckContext } from "./docs.js";
+import { runPackageExportsCheck } from "./packageExports.js";
 
 /** Parsed package.json subset inspected by audit modules. */
 export interface ParsedPackageJson {
@@ -16,6 +17,9 @@ export interface ParsedPackageJson {
   readonly description?: string;
   readonly license?: string;
   readonly type?: string;
+  readonly main?: string;
+  readonly types?: string;
+  readonly typings?: string;
   readonly exports?: unknown;
   readonly bin?: unknown;
   readonly files?: unknown;
@@ -45,6 +49,7 @@ export function runPackageJsonChecks(ctx: CheckContext): PackageAuditOutput {
       checkEngines(pkg),
       checkFilesAllowlist(pkg),
       checkExports(pkg),
+      runPackageExportsCheck(ctx.rootDir, pkg),
       checkNoInstallSpam(pkg),
       checkScripts(pkg),
       checkRuntimeDeps(pkg),
@@ -81,6 +86,10 @@ function toParsedPackage(raw: Record<string, unknown>): ParsedPackageJson {
     ...pickStr(raw, "version"),
     ...pickStr(raw, "description"),
     ...pickStr(raw, "license"),
+    ...pickStr(raw, "type"),
+    ...pickStr(raw, "main"),
+    ...pickStr(raw, "types"),
+    ...pickStr(raw, "typings"),
     ...pickObj(raw, "engines"),
     ...pickObj(raw, "scripts"),
     ...pickObj(raw, "dependencies"),
@@ -305,3 +314,4 @@ export function extractRepoSlug(repository: unknown): string | null {
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+

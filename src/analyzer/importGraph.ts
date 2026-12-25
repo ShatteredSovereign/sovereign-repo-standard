@@ -7,6 +7,8 @@
 
 import * as path from "node:path";
 import type { Token } from "./tokenizer.js";
+import { matchesTsconfigAlias, resolveTsconfigAlias } from "./tsconfigPaths.js";
+import type { TsconfigPathConfig } from "./tsconfigPaths.js";
 
 /** Result of analyzing local imports across src/ files. */
 export interface ImportGraphResult {
@@ -19,14 +21,17 @@ export interface ImportGraphResult {
 const RESOLVE_EXTS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
 const CLI_ENTRY_RE = /(?:^|\/)(?:cli|bin)\.[cm]?[jt]sx?$/;
 
-/** Extract relative module specifiers from a tokenized TS/JS file. */
-export function extractRelativeImports(tokens: readonly Token[]): string[] {
+/** Extract relative (and optional tsconfig-aliased) module specifiers from a tokenized TS/JS file. */
+export function extractRelativeImports(
+  tokens: readonly Token[],
+  tsconfigPaths?: TsconfigPathConfig | null,
+): string[] {
   const specs = new Set<string>();
   for (let i = 0; i < tokens.length; i += 1) {
     const tok = tokens[i];
     if (tok === undefined || tok.kind !== "ident") continue;
     const spec = readSpecifierAt(tokens, i);
-    if (spec !== null && isRelativeSpecifier(spec)) {
+    if (spec !== null && isLocalSpecifier(spec, tsconfigPaths)) {
       specs.add(spec);
     }
   }
@@ -37,6 +42,7 @@ export function extractRelativeImports(tokens: readonly Token[]): string[] {
 export function analyzeImportGraph(
   files: readonly string[],
   rawImportsByFile: ReadonlyMap<string, readonly string[]>,
+  tsconfigPaths?: TsconfigPathConfig | null,
 ): ImportGraphResult {
   const knownFiles = new Set(files);
   const adjacency = new Map<string, readonly string[]>();
@@ -45,7 +51,7 @@ export function analyzeImportGraph(
 
   for (const file of [...files].sort()) {
     const raw = rawImportsByFile.get(file) ?? [];
-    const resolved = resolveImportsForFile(file, raw, knownFiles);
+    const resolved = resolveImportsForFile(file, raw, knownFiles, tsconfigPaths);
     adjacency.set(file, resolved);
     fanOutByFile.set(file, resolved.length);
     collectLayerViolations(file, resolved, layerViolations);
@@ -80,24 +86,44 @@ function unquoteStringToken(tok: Token | undefined): string | null {
   return null;
 }
 
-function isRelativeSpecifier(spec: string): boolean {
-  return spec.startsWith("./") || spec.startsWith("../");
+function isLocalSpecifier(spec: string, tsconfigPaths?: TsconfigPathConfig | null): boolean {
+  if (spec.startsWith("./") || spec.startsWith("../")) return true;
+  if (tsconfigPaths !== undefined && tsconfigPaths !== null) {
+    return matchesTsconfigAlias(spec, tsconfigPaths);
+  }
+  return false;
 }
 
 function resolveImportsForFile(
   fromFile: string,
   specs: readonly string[],
   knownFiles: ReadonlySet<string>,
+  tsconfigPaths?: TsconfigPathConfig | null,
 ): string[] {
   const targets = new Set<string>();
   const dir = path.posix.dirname(fromFile);
   for (const spec of specs) {
-    const candidate = resolveSingleImport(dir, spec, knownFiles);
+    const candidate = resolveImportSpec(dir, spec, knownFiles, tsconfigPaths);
     if (candidate !== null && candidate !== fromFile) {
       targets.add(candidate);
     }
   }
   return [...targets].sort();
+}
+
+function resolveImportSpec(
+  fromDir: string,
+  spec: string,
+  knownFiles: ReadonlySet<string>,
+  tsconfigPaths?: TsconfigPathConfig | null,
+): string | null {
+  if (spec.startsWith("./") || spec.startsWith("../")) {
+    return resolveSingleImport(fromDir, spec, knownFiles);
+  }
+  if (tsconfigPaths !== undefined && tsconfigPaths !== null) {
+    return resolveTsconfigAlias(spec, tsconfigPaths, knownFiles);
+  }
+  return null;
 }
 
 function resolveSingleImport(

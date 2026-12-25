@@ -5,11 +5,12 @@
  */
 
 import { formatPrGateMarkdown } from "./prGate.js";
+import { formatSarif, writeSarifFileAtomic } from "./sarif.js";
 import { formatScanAccountingLine } from "./scanAccounting.js";
 import type { AuditReport, CheckStatus } from "./types.js";
 
 /** Supported output formats for audit reports. */
-export type ReportFormat = "text" | "json" | "markdown";
+export type ReportFormat = "text" | "json" | "markdown" | "sarif";
 
 const STATUS_BADGE: Record<CheckStatus, string> = {
   pass: "PASS",
@@ -25,6 +26,9 @@ export function formatReport(report: AuditReport, format: ReportFormat = "text")
   }
   if (format === "markdown") {
     return formatPrGateMarkdown(report);
+  }
+  if (format === "sarif") {
+    return formatSarif(report);
   }
   return formatText(report);
 }
@@ -64,3 +68,6 @@ function appendTextScanAccounting(lines: string[], report: AuditReport): void {
   if (report.scanAccounting === undefined) return;
   lines.push(`Files: ${formatScanAccountingLine(report.scanAccounting)}`);
 }
+
+/** Re-export atomic SARIF writer so CLI handlers stay within module fan-out limits. */
+export { writeSarifFileAtomic };
