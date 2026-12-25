@@ -1,6 +1,6 @@
 {
   "name": "sovereign-repo-standard",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "description": "CLI and library that audits and scaffolds repositories against a senior-grade open-source release standard, composing sovereign-repo-guardrails; no third-party runtime dependencies.",
   "license": "MIT",
   "author": "Tyler Tolbert",
