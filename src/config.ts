@@ -189,19 +189,25 @@ function mergeThresholds(
 }
 
 function pickPair(override: ThresholdPair | undefined, base: ThresholdPair): ThresholdPair {
-  return override === undefined ? base : override;
+  return parsePair(override) ?? base;
+}
+
+function pickNonNegative(override: number | undefined, base: number): number {
+  return parsePositiveNumber(override) ?? base;
 }
 
 function mergeDesignConfig(base: DesignConfig, overrides?: Partial<DesignConfig>): DesignConfig {
   if (overrides === undefined) return base;
   return {
-    minMicroFileLoc: overrides.minMicroFileLoc ?? base.minMicroFileLoc,
-    maxMicroFiles: overrides.maxMicroFiles ?? base.maxMicroFiles,
-    shallowExportRatio: overrides.shallowExportRatio ?? base.shallowExportRatio,
-    maxShallowModules: overrides.maxShallowModules ?? base.maxShallowModules,
-    maxPassthroughWrappers: overrides.maxPassthroughWrappers ?? base.maxPassthroughWrappers,
-    minModulesForArchitectureDoc:
-      overrides.minModulesForArchitectureDoc ?? base.minModulesForArchitectureDoc,
+    minMicroFileLoc: pickNonNegative(overrides.minMicroFileLoc, base.minMicroFileLoc),
+    maxMicroFiles: pickPair(overrides.maxMicroFiles, base.maxMicroFiles),
+    shallowExportRatio: pickNonNegative(overrides.shallowExportRatio, base.shallowExportRatio),
+    maxShallowModules: pickPair(overrides.maxShallowModules, base.maxShallowModules),
+    maxPassthroughWrappers: pickPair(overrides.maxPassthroughWrappers, base.maxPassthroughWrappers),
+    minModulesForArchitectureDoc: pickNonNegative(
+      overrides.minModulesForArchitectureDoc,
+      base.minModulesForArchitectureDoc,
+    ),
   };
 }
 
@@ -215,8 +221,11 @@ function mergeSecurityConfig(
     ignorePaths: overrides.ignorePaths ?? base.ignorePaths,
     ignorePromptInjectionPaths:
       overrides.ignorePromptInjectionPaths ?? base.ignorePromptInjectionPaths,
-    maxEntropyBlobChars: overrides.maxEntropyBlobChars ?? base.maxEntropyBlobChars,
-    promptInjectionThreshold: overrides.promptInjectionThreshold ?? base.promptInjectionThreshold,
+    maxEntropyBlobChars: pickNonNegative(overrides.maxEntropyBlobChars, base.maxEntropyBlobChars),
+    promptInjectionThreshold: pickNonNegative(
+      overrides.promptInjectionThreshold,
+      base.promptInjectionThreshold,
+    ),
   };
 }
 
