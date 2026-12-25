@@ -50,7 +50,7 @@ afterEach(() => {
 describe("SARIF 2.1.0 output (--format sarif and --sarif <path>)", () => {
   const sampleReport: AuditReport = {
     schemaVersion: "1.0.0",
-    toolVersion: "0.6.4",
+    toolVersion: "0.7.0",
     targetName: "sample-repo",
     strict: true,
     passed: false,
@@ -100,7 +100,7 @@ describe("SARIF 2.1.0 output (--format sarif and --sarif <path>)", () => {
 
     const run = log.runs[0];
     expect(run.tool.driver.name).toBe("sovereign-repo-standard");
-    expect(run.tool.driver.version).toBe("0.6.4");
+    expect(run.tool.driver.version).toBe("0.7.0");
     expect(run.tool.driver.rules.map((r) => r.id)).toEqual([
       "architecture.file-loc",
       "docs.readme",

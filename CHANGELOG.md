@@ -4,6 +4,17 @@ All notable changes to `sovereign-repo-standard` are documented here.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-24
+
+- Added SARIF 2.1.0 output (#22): `audit --format sarif` and `--sarif <path>` emit GitHub Code Scanning SARIF with rule metadata, severity levels, repo-relative POSIX URIs, and line numbers, written atomically via temp file and rename (`FM-006`).
+- Added `--base <ref>` PR diff mode on `audit` and `pr-gate` (#22): scopes file-level source, architecture, security, and type checks to files changed in `<ref>...HEAD` while still reporting repo-level posture. `<ref>` is validated against option injection and shell metacharacters, and `git` runs with `shell: false` (`FM-001`, `FM-010`).
+- Added optional TypeScript compiler checks (#22): `types.floating-promises` uses the optional `typescript` peer's `TypeChecker` and skips cleanly when it is absent, and the import graph resolves `tsconfig.json` `paths` aliases for circular-import, coupling, and layer-boundary analysis.
+- Added `package.exports-targets` (#22): verifies `exports`, `main`, `types`, and `bin` targets exist and are included in `files`, `"types"`-first condition order, ESM/CJS extension mismatches, and `realpath` symlink containment (`FM-008`).
+- Added `--offline` (#22), which skips `guardrails.npm-audit` so an audit makes no network calls; `--offline --github` is rejected. The README network claim now matches actual behavior.
+- Updated the `sovereign-repo-guardrails` dependency to `^0.5.0`.
+- Failure-Mode Registry honesty updates (#22): `README.md` and `docs/FAILURE_MODES.md` now state the exact split of `FM-001` through `FM-025` between automated checks, candidate checks, and hostile-reviewer gates.
+- Bumped version and fallback `TOOL_VERSION` to `0.7.0`.
+
 ## [0.6.4] - 2026-12-24
 
 - Expanded the [Failure-Mode Registry](docs/FAILURE_MODES.md) to version `1.1.0` with `FM-006` through `FM-025`, drawn from public failure catalogs (MITRE CWE, OWASP LLM Top 10 2025, OWASP Agentic Top 10 2026, OWASP CI/CD Top 10, CVEs, and public postmortems). Added an index table and a classification tag (shipped deterministic check, candidate deterministic check, or hostile-reviewer/architecture gate) plus public references to every entry. `FM-001` through `FM-005` are otherwise unchanged. Documentation only; no check behavior changed.
