@@ -42,8 +42,16 @@ const TS_SOURCE_RE = /^src\/.+\.(?:ts|tsx|mts|cts)$/;
 const TEST_OR_DTS_RE = /(?:\.d\.[cm]?ts|\.(?:test|spec)\.[cm]?tsx?)$/;
 const MAX_REPORTED = 6;
 const SUPPRESS_RE = /\/\/\s*floating-promise-ok:/;
-const LIB_SOURCE_CACHE = new Map<string, TsApi.SourceFile>();
-const MAX_LIB_CACHE_ENTRIES = 512;
+interface CachedSourceEntry {
+  readonly mtimeMs: number;
+  readonly size: number;
+  readonly sourceFile: TsApi.SourceFile;
+}
+
+const SOURCE_FILE_CACHE = new Map<string, CachedSourceEntry>();
+const OLD_PROGRAM_CACHE = new Map<string, TsApi.Program>();
+const MAX_SOURCE_CACHE_ENTRIES = 512;
+const MAX_PROGRAM_CACHE_ENTRIES = 16;
 
 /** Run optional TypeScript compiler API checks (currently `types.floating-promises`). */
 export function runTsTypeAwareChecks(ctx: TsTypeAwareContext): CheckResult[] {
@@ -119,15 +127,27 @@ function createTypeCheckProgram(
   relFiles: readonly string[],
 ): TsApi.Program {
   const absFiles = relFiles.map((f) => path.resolve(rootDir, f));
+  const options = resolveCompilerOptions(ts, rootDir);
+  const oldProgram = OLD_PROGRAM_CACHE.get(rootDir);
+  const program = ts.createProgram({
+    rootNames: absFiles,
+    options,
+    host: createCachedHost(ts, options),
+    ...(oldProgram !== undefined ? { oldProgram } : {}),
+  });
+  cacheProgram(rootDir, program);
+  return program;
+}
+
+function resolveCompilerOptions(ts: typeof TsApi, rootDir: string): TsApi.CompilerOptions {
   const tsconfigPath = path.join(rootDir, "tsconfig.json");
   if (fs.existsSync(tsconfigPath)) {
     const parsed = loadProgramFromTsconfig(ts, tsconfigPath, rootDir);
-    if (parsed !== null) {
-      return ts.createProgram({ rootNames: absFiles, options: parsed.options, host: createCachedHost(ts, parsed.options) });
-    }
+    if (parsed !== null) return parsed.options;
   }
-  const options: TsApi.CompilerOptions = {
+  return {
     target: ts.ScriptTarget.ES2022,
+    lib: ["lib.es2015.promise.d.ts", "lib.es5.d.ts"],
     module: ts.ModuleKind.NodeNext,
     moduleResolution: ts.ModuleResolutionKind.NodeNext,
     strict: true,
@@ -136,37 +156,55 @@ function createTypeCheckProgram(
     skipDefaultLibCheck: true,
     types: [],
   };
-  return ts.createProgram({ rootNames: absFiles, options, host: createCachedHost(ts, options) });
+}
+
+function cacheProgram(rootDir: string, program: TsApi.Program): void {
+  if (OLD_PROGRAM_CACHE.size >= MAX_PROGRAM_CACHE_ENTRIES && !OLD_PROGRAM_CACHE.has(rootDir)) {
+    const oldestKey = OLD_PROGRAM_CACHE.keys().next().value;
+    if (oldestKey !== undefined) OLD_PROGRAM_CACHE.delete(oldestKey);
+  }
+  OLD_PROGRAM_CACHE.set(rootDir, program);
 }
 
 function createCachedHost(ts: typeof TsApi, options: TsApi.CompilerOptions): TsApi.CompilerHost {
   const host = ts.createCompilerHost(options);
   const origGet = host.getSourceFile.bind(host);
   host.getSourceFile = (fileName, languageVersion, onError, shouldCreate): TsApi.SourceFile | undefined => {
-    if (!isTsLibDts(fileName)) {
-      return origGet(fileName, languageVersion, onError, shouldCreate);
+    const stat = statFileSafe(fileName);
+    if (stat === null) return origGet(fileName, languageVersion, onError, shouldCreate);
+    const key = `${String(languageVersion)}:${fileName}`;
+    const cached = SOURCE_FILE_CACHE.get(key);
+    if (cached !== undefined && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+      return cached.sourceFile;
     }
-    return getOrCacheLibSource(`${String(languageVersion)}:${fileName}`, () =>
-      origGet(fileName, languageVersion, onError, shouldCreate),
-    );
+    const loaded = origGet(fileName, languageVersion, onError, shouldCreate);
+    storeSourceCache(key, stat, loaded);
+    return loaded;
   };
   return host;
 }
 
-function isTsLibDts(fileName: string): boolean {
-  const posix = fileName.split("\\").join("/");
-  return posix.includes("/node_modules/") && posix.endsWith(".d.ts");
+function statFileSafe(fileName: string): { readonly mtimeMs: number; readonly size: number } | null {
+  try {
+    const st = fs.statSync(fileName);
+    return { mtimeMs: st.mtimeMs, size: st.size };
+  } catch {
+    // intentional-fallback: missing or virtual TS lib path falls through to compiler host
+    return null;
+  }
 }
 
-function getOrCacheLibSource(
+function storeSourceCache(
   key: string,
-  loader: () => TsApi.SourceFile | undefined,
-): TsApi.SourceFile | undefined {
-  const cached = LIB_SOURCE_CACHE.get(key);
-  if (cached !== undefined) return cached;
-  const loaded = loader();
-  if (loaded !== undefined && LIB_SOURCE_CACHE.size < MAX_LIB_CACHE_ENTRIES) LIB_SOURCE_CACHE.set(key, loaded);
-  return loaded;
+  stat: { readonly mtimeMs: number; readonly size: number },
+  loaded: TsApi.SourceFile | undefined,
+): void {
+  if (loaded === undefined) return;
+  if (SOURCE_FILE_CACHE.size >= MAX_SOURCE_CACHE_ENTRIES && !SOURCE_FILE_CACHE.has(key)) {
+    const oldestKey = SOURCE_FILE_CACHE.keys().next().value;
+    if (oldestKey !== undefined) SOURCE_FILE_CACHE.delete(oldestKey);
+  }
+  SOURCE_FILE_CACHE.set(key, { mtimeMs: stat.mtimeMs, size: stat.size, sourceFile: loaded });
 }
 
 function loadProgramFromTsconfig(
