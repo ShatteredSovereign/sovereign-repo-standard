@@ -221,9 +221,11 @@ describe("first-launch What's New state", () => {
       "/tmp/custom-whats-new.json",
     );
     expect(resolveWhatsNewStatePath({ XDG_CONFIG_HOME: "/xdg" }, "/home/u")).toBe(
-      "/xdg/sovereign-repo-standard/whats-new.json",
+      path.join("/xdg", "sovereign-repo-standard", "whats-new.json"),
     );
-    expect(resolveWhatsNewStatePath({}, "/home/u")).toBe("/home/u/.config/sovereign-repo-standard/whats-new.json");
+    expect(resolveWhatsNewStatePath({}, "/home/u")).toBe(
+      path.join("/home/u", ".config", "sovereign-repo-standard", "whats-new.json"),
+    );
   });
 });
 
