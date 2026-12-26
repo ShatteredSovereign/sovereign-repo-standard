@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -91,8 +92,16 @@ describe("stress tests (large repos, huge malformed files, concurrency)", () => 
   });
 
   it("runs 16 concurrent audits deterministically with identical JSON outputs", async () => {
-    const repoRoot = path.resolve(import.meta.dirname, "..");
-    const reports = await Promise.all(Array.from({ length: 16 }, () => auditRepo(repoRoot)));
+    // A fixed 300-file fixture in its own git work tree, audited offline. Auditing this
+    // repository itself ran `npm audit` (a synchronous network subprocess) 16 times and
+    // re-scanned ~14k lines of source per audit; under v8 coverage that took 30-56 s on
+    // CI runners and timed out at 60 s on Windows / Node 22. The fixture keeps the
+    // concurrency and determinism checks (git listing, scans, guardrails) well clear of
+    // the timeout without raising it.
+    const fixture = makeBigRepo(300);
+    execFileSync("git", ["init", "-q"], { cwd: fixture, stdio: "ignore" });
+    const reports = await Promise.all(Array.from({ length: 16 }, () => auditRepo(fixture, { offline: true })));
+    expect(reports[0]?.checks.length ?? 0).toBeGreaterThan(0);
     const baseline = JSON.stringify(reports[0]);
     for (const r of reports) {
       expect(JSON.stringify(r)).toBe(baseline);
