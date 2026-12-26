@@ -16,6 +16,8 @@
 - **`src/audit.ts`** — Top-level orchestrator that loads `sovereign-standard.json`, runs all check suites, evaluates `.sovereign-ratchet.json`, and produces a deterministic `AuditReport`.
 - **`src/config.ts` & `src/fsSafe.ts`** — Safe configuration loading and symlink-contained, byte-bounded repository file traversal.
 - **`src/ratchet.ts`, `src/scaffold.ts`, `src/prGate.ts`, `src/format.ts`** — Baseline ratchet engine, repo scaffolding, fork-safe PR gate workflow generation, and text/JSON/Markdown formatters.
+- **`src/changelogParse.ts`, `src/changelogDelta.ts`, `src/changelogFormat.ts`, `src/changelogLoad.ts`** — Keep a Changelog / GitHub Release parsing, multi-version delta aggregation, What's New formatting, and local CHANGELOG.md reads. Zero network calls.
+- **`src/whatsNewState.ts`, `src/whatsNewCli.ts`** — Local first-launch What's New state (vault paths refused) and the `whats-new` CLI command.
 - **`src/cli.ts`, `src/cliCommands.ts`, `src/bin.ts`** — CLI parsing, command dispatch, and process exit handling.
 
 ## Layer Rules

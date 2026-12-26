@@ -6,6 +6,10 @@
 
 import { checkForUpdate } from "./checkUpdate.js";
 import type { FetchLike } from "./checkUpdate.js";
+import { changelogDeltaHasNotes, computeChangelogDelta } from "./changelogDelta.js";
+import type { ChangelogDelta } from "./changelogDelta.js";
+import { formatChangelogDelta } from "./changelogFormat.js";
+import { readLocalChangelogMarkdown } from "./changelogLoad.js";
 import {
   applyUpdate,
   detectInstallMode,
@@ -25,6 +29,9 @@ export interface UpdateIo {
   readonly scriptPath?: string;
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly commandRunner?: CommandRunner;
+  readonly cwd?: string;
+  readonly changelogMarkdown?: string;
+  readonly changelogReleases?: readonly unknown[];
 }
 
 const PACKAGE_NAME = "sovereign-repo-standard";
@@ -53,7 +60,7 @@ function detectMode(io: UpdateIo): { readonly mode: InstallMode; readonly script
   return { mode: detectInstallMode({ scriptPath, env: io.env ?? {} }), scriptPath };
 }
 
-function printPlainCheck(result: CheckUpdateResult, io: UpdateIo): number {
+function printPlainCheck(result: CheckUpdateResult, io: UpdateIo, delta: ChangelogDelta | null): number {
   if (result.error !== undefined) {
     io.stderr(`Update check failed: ${result.error}\n`);
     return 1;
@@ -62,10 +69,28 @@ function printPlainCheck(result: CheckUpdateResult, io: UpdateIo): number {
     io.stdout(
       `Update available: ${result.currentVersion} -> ${result.latestVersion}\nRun: npm install -g ${result.packageName}@latest\n`,
     );
+    writeDeltaIfPresent(io, delta);
     return 0;
   }
   io.stdout(`${result.packageName} ${result.currentVersion} is up to date.\n`);
   return 0;
+}
+
+function writeDeltaIfPresent(io: UpdateIo, delta: ChangelogDelta | null): void {
+  if (delta === null || !changelogDeltaHasNotes(delta)) return;
+  io.stdout("\n" + formatChangelogDelta(delta, { format: "text" }));
+}
+
+function resolveChangelogDelta(result: CheckUpdateResult, io: UpdateIo): ChangelogDelta | null {
+  if (!result.updateAvailable || result.latestVersion === null) return null;
+  const source = io.changelogReleases ?? io.changelogMarkdown ?? readLocalChangelogMarkdown(io.scriptPath, io.cwd ?? "");
+  return computeChangelogDelta(source ?? "", result.currentVersion, result.latestVersion);
+}
+
+function resultWithDelta(result: CheckUpdateResult, delta: ChangelogDelta | null): CheckUpdateResult & {
+  readonly changelogDelta?: ChangelogDelta;
+} {
+  return delta === null ? result : { ...result, changelogDelta: delta };
 }
 
 function describeOutcome(result: CheckUpdateResult, outcome: UpdateOutcome): string {
@@ -76,7 +101,8 @@ function describeOutcome(result: CheckUpdateResult, outcome: UpdateOutcome): str
   return `${head}\nThis install is not modified automatically. To upgrade, run:\n  ${outcome.upgradeCommand}\n`;
 }
 
-function finishApply(result: CheckUpdateResult, flags: UpdateFlags, io: UpdateIo): number {
+function finishApply(result: CheckUpdateResult, flags: UpdateFlags, io: UpdateIo, delta: ChangelogDelta | null): number {
+  if (!flags.json) writeDeltaIfPresent(io, delta);
   const { mode, scriptPath } = detectMode(io);
   const outcome = applyUpdate({
     packageName: PACKAGE_NAME,
@@ -86,7 +112,7 @@ function finishApply(result: CheckUpdateResult, flags: UpdateFlags, io: UpdateIo
     ...(io.commandRunner !== undefined ? { runner: io.commandRunner } : {}),
   });
   if (flags.json) {
-    io.stdout(JSON.stringify({ ...result, update: outcome }, null, 2) + "\n");
+    io.stdout(JSON.stringify({ ...resultWithDelta(result, delta), update: outcome }, null, 2) + "\n");
     return outcome.error === undefined ? 0 : 1;
   }
   if (outcome.error !== undefined) {
@@ -97,12 +123,12 @@ function finishApply(result: CheckUpdateResult, flags: UpdateFlags, io: UpdateIo
   return 0;
 }
 
-function reportNoChange(result: CheckUpdateResult, flags: UpdateFlags, io: UpdateIo): number {
+function reportNoChange(result: CheckUpdateResult, flags: UpdateFlags, io: UpdateIo, delta: ChangelogDelta | null): number {
   if (flags.json) {
-    io.stdout(JSON.stringify(result, null, 2) + "\n");
+    io.stdout(JSON.stringify(resultWithDelta(result, delta), null, 2) + "\n");
     return result.error === undefined ? 0 : 1;
   }
-  return printPlainCheck(result, io);
+  return printPlainCheck(result, io, delta);
 }
 
 /**
@@ -125,6 +151,7 @@ export async function handleUpdateCommand(
     currentVersion: version,
     ...(io.fetchFn !== undefined ? { fetchFn: io.fetchFn } : {}),
   });
+  const delta = resolveChangelogDelta(result, io);
   const canApply = flags.apply && result.error === undefined && result.updateAvailable;
-  return canApply ? finishApply(result, flags, io) : reportNoChange(result, flags, io);
+  return canApply ? finishApply(result, flags, io, delta) : reportNoChange(result, flags, io, delta);
 }

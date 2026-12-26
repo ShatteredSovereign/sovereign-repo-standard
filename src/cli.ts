@@ -18,7 +18,7 @@ import { hintForUnknownCommand, hintForUnsupportedTargetPath } from "./crossHint
 import { buildFeedbackDraft, REPO_URL } from "./feedback.js";
 import { formatReport, writeSarifFileAtomic } from "./format.js";
 import type { ReportFormat } from "./format.js";
-import { handlePrGateCommand, handleRatchetCommand } from "./cliCommands.js";
+import { handlePrGateCommand, handleRatchetCommand, handleWhatsNewCli } from "./cliCommands.js";
 import { handleUpdateCommand } from "./updateCommand.js";
 import type { CommandRunner } from "./updateCommand.js";
 import { scaffoldRepo } from "./scaffold.js";
@@ -37,6 +37,8 @@ export interface CliIo {
   readonly scriptPath?: string;
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly commandRunner?: CommandRunner;
+  readonly cwd?: string; readonly changelogMarkdown?: string;
+  readonly changelogReleases?: readonly unknown[]; readonly statePath?: string;
 }
 
 /** Return true only when interactive human output is appropriate. */
@@ -61,6 +63,7 @@ export function renderUsage(version: string, interactiveFooter: boolean): string
     "  sovereign-repo-standard checklist [--json]",
     "  sovereign-repo-standard check-update [--apply] [--dry-run] [--json]",
     "  sovereign-repo-standard update [--dry-run] [--json]",
+    "  sovereign-repo-standard whats-new [--all] [--peek] [--json]",
     "  sovereign-repo-standard feedback [--type bug|feature] [--title <text>] [--summary <text>] [--json]",
     "  sovereign-repo-standard --version",
     "  sovereign-repo-standard --help",
@@ -112,6 +115,7 @@ function getCommandHandler(command: string): CommandHandler | null {
     checklist: (args, io) => handleChecklist(args, io),
     "check-update": (args, io, version) => handleUpdateCommand("check-update", args, io, version),
     update: (args, io, version) => handleUpdateCommand("update", args, io, version),
+    "whats-new": (args, io, version) => handleWhatsNewCli(args, io, version),
     feedback: handleFeedback,
   };
   return table[command] ?? null;
