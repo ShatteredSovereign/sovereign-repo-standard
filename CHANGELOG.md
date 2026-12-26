@@ -4,6 +4,8 @@ All notable changes to `sovereign-repo-standard` are documented here.
 
 ## [Unreleased]
 
+- Fixed the flaky `runs 16 concurrent audits deterministically` stress test, which timed out at 60 s on Windows / Node 22 in CI on `main` (2b36c51). It audited this repository itself 16 times, including a synchronous `npm audit` network subprocess per audit, and took 30-56 s on CI runners under v8 coverage. It now runs the same 16 concurrent audits against a fixed 300-file fixture in its own git work tree with `--offline`, which takes about 2 s locally under coverage. The 60 s timeout is unchanged, and the test still asserts that all 16 reports are identical and non-empty.
+
 ## [0.7.0] - 2026-12-24
 
 - Added SARIF 2.1.0 output (#22): `audit --format sarif` and `--sarif <path>` emit GitHub Code Scanning SARIF with rule metadata, severity levels, repo-relative POSIX URIs, and line numbers, written atomically via temp file and rename (`FM-006`).
