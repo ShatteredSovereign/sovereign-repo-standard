@@ -2,9 +2,18 @@
 
 All notable changes to `sovereign-repo-standard` are documented here.
 
+The format is based on Keep a Changelog, and this project adheres to Semantic Versioning.
+
 ## [Unreleased]
 
+### Added
+
+- Added the Sovereign Suite Update Changelog and What's New standard: `parseChangelogMarkdown`, `parseGitHubReleases`, `computeChangelogDelta`, `formatChangelogDelta`, and the local `readLastSeenVersion` / `markVersionSeen` / `shouldShowWhatsNew` helpers. Manual `check-update` now prints the local release-notes delta before updating, and `whats-new` can reopen full notes. Nothing phones home in the background.
+- Raised the full-repository self-audit test timeouts so `test:coverage` stays reliable after the extra source modules.
 - Updated the README Failure-Mode Registry summary from 25 entries (FM-001 through FM-025) to the current 31 entries (FM-001 through FM-031), and replaced two em dashes in the README.
+
+### Fixed
+
 - Fixed the flaky `runs 16 concurrent audits deterministically` stress test, which timed out at 60 s on Windows / Node 22 in CI on `main` (2b36c51). It audited this repository itself 16 times, including a synchronous `npm audit` network subprocess per audit, and took 30-56 s on CI runners under v8 coverage. It now runs the same 16 concurrent audits against a fixed 300-file fixture in its own git work tree with `--offline`, which takes about 2 s locally under coverage. The 60 s timeout is unchanged, and the test still asserts that all 16 reports are identical and non-empty.
 
 ## [0.7.0] - 2026-12-24

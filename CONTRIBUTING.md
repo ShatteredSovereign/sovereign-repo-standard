@@ -28,6 +28,8 @@ npm run smoke
 | `src/crossHints.ts` | Neutral stderr diagnostic cross-hints on real mismatch error paths only. |
 | `src/feedback.ts` | Secret/path redaction and pre-filled GitHub issue URL builder. |
 | `src/checkUpdate.ts` | Manual-only npm registry update check. |
+| `src/changelogParse.ts`, `src/changelogDelta.ts`, `src/changelogFormat.ts` | Keep a Changelog parser, multi-version delta aggregator, and What's New formatter. |
+| `src/whatsNewState.ts` | Local first-launch What's New state helper (no network, vault paths refused). |
 | `src/cli.ts`, `src/bin.ts` | Argument parsing, command dispatch, and executable entry point. |
 
 ## Standards

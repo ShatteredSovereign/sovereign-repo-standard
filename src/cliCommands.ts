@@ -10,6 +10,8 @@ import { hintForUnsupportedTargetPath } from "./crossHints.js";
 import { formatReport, writeSarifFileAtomic } from "./format.js";
 import { writeRatchetBaseline } from "./ratchet.js";
 
+export { handleWhatsNewCommand as handleWhatsNewCli } from "./whatsNewCli.js";
+
 /** Minimal I/O interface needed by extended CLI subcommands. */
 export interface SubcommandIo {
   readonly stdout: (chunk: string) => void;

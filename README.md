@@ -90,6 +90,10 @@ sovereign-repo-standard checklist
 # Manual-only update check (zero automatic/background network calls)
 sovereign-repo-standard check-update --json
 
+# Local What's New notes after an update, or the full changelog
+sovereign-repo-standard whats-new
+sovereign-repo-standard whats-new --all
+
 # Explicit opt-in update: upgrades global installs only; previews with --dry-run
 sovereign-repo-standard update --dry-run
 sovereign-repo-standard update
@@ -105,6 +109,7 @@ Nothing runs in the background and nothing phones home. Two opt-in features help
 
 - **Offline build-age hint**: the release date is baked into the build (`TOOL_RELEASE_DATE`). When a build is more than 90 days old, interactive terminals get one neutral line on stderr, for example `Note: sovereign-repo-standard 0.6.0 is over 90 days old. Run "sovereign-repo-standard check-update" to check npm.` It makes zero network calls, starts no watcher, and writes no state file. It is suppressed when stderr is not a TTY, when `CI` is set, with `--json`, `--format=json`, or `--quiet`, and when `NO_UPDATE_NOTIFIER` is set.
 - **Explicit `update` command**: `sovereign-repo-standard update` (or `check-update --apply`) queries npm only because you ran it. It detects how the CLI was installed. Global npm, pnpm, yarn, or bun installs are upgraded with that package manager, spawned without a shell. Project-local `node_modules` installs, `npx` caches, source checkouts, and unknown layouts are never modified, so lockfiles stay untouched; the exact command to run is printed instead (`npm install -D sovereign-repo-standard@latest`, `npx sovereign-repo-standard@latest`, and so on). `--dry-run` previews the command without running it. With `--json`, the result adds an `update` object (`installMode`, `packageManager`, `upgradeCommand`, `applied`, `dryRun`).
+- **What's New release notes**: when a manual `check-update` finds a newer version, the CLI reads the local `CHANGELOG.md` (or caller-supplied GitHub Releases JSON through the library API) and prints a grouped What's New delta before updating. `sovereign-repo-standard whats-new` shows unseen notes once after an upgrade, using a local state file only. See [docs/CHANGELOG-STANDARD.md](docs/CHANGELOG-STANDARD.md).
 
 Exit codes:
 - `0`: audit passed (or command succeeded)
@@ -159,11 +164,31 @@ if (!report.passed) {
   - `package.exports-targets`: deterministic `publint`/`attw`-style verification of `package.json` `exports`, `main`, `types`, `bin`, and `files`. It catches broken built targets, missing `.d.ts` declarations, `"types"` ordered after runtime conditions, targets omitted from `"files"`, and ESM/CJS condition mismatches.
   - **SARIF 2.1.0 & PR diff mode**: `--format sarif` / `--sarif <path>` emits valid SARIF 2.1.0 JSON for GitHub Code Scanning; `--base <ref>` scopes file-level source, architecture, and security checks to files changed in `<ref>...HEAD` (with strict ref validation against option/shell injection).
 
-- **Docs & Issue Templates**: `README.md` (usage/install presence), `LICENSE`, `SECURITY.md` (private vulnerability reporting), `CONTRIBUTING.md`, `CHANGELOG.md`, `.github/ISSUE_TEMPLATE/{bug_report,feature_request,config}.yml`.
+- **Docs & Issue Templates**: `README.md` (usage/install presence), `LICENSE`, `SECURITY.md` (private vulnerability reporting), `CONTRIBUTING.md`, `CHANGELOG.md` (Keep a Changelog `## [X.Y.Z] - YYYY-MM-DD` headers), `.github/ISSUE_TEMPLATE/{bug_report,feature_request,config}.yml`.
 - **`package.json` Hygiene**: metadata, `engines.node`, `files` allowlist, `exports`, verification scripts, lean runtime dependency count, and zero `preinstall`/`install`/`postinstall` hooks.
 - **CI & OIDC Workflows**: cross-platform `ci.yml`, OIDC Trusted Publishing (`id-token: write`, no legacy `NPM_TOKEN`), explicit `permissions:`, deterministic `npm ci`, GitHub Actions pinned to full 40-character commit SHAs (`docker://` images by `@sha256:` digest; `FM-015`), and least-privilege top-level `permissions:` (no top-level `write-all` or `<scope>: write`; write scopes only at job level), and inline secret literal detection.
 - **CLI UX & Reproducibility**: `--json`, manual `check-update`, `feedback` support, plus the informative `cli.zero-telemetry-update` check (optional offline build-age hint and opt-in `update` command; reported as skip, never warn, when absent) for CLI packages, automated tests, reproducible benchmark/stress coverage, `.gitignore`, and `.editorconfig`.
 - **Optional GitHub Metadata (`--github`)**: verifies Secret Scanning, Push Protection, and active branch + tag rulesets via `gh api`.
+
+### Library API: Changelog delta & What's New
+
+```ts
+import {
+  computeChangelogDelta,
+  formatChangelogDelta,
+  markVersionSeen,
+  shouldShowWhatsNew,
+} from "sovereign-repo-standard";
+
+const delta = computeChangelogDelta(changelogMarkdown, "0.1.0", "0.3.2");
+console.log(formatChangelogDelta(delta, { format: "markdown" }));
+
+if (shouldShowWhatsNew(statePath, "0.3.2")) {
+  markVersionSeen(statePath, "0.3.2");
+}
+```
+
+`computeChangelogDelta` also accepts an array of GitHub Release objects (`{ tag_name, body, published_at }`). These helpers never phone home.
 
 ### Library API: Pre-LLM Untrusted Text Scanning
 

@@ -37,6 +37,24 @@ export type {
 export { auditRepo, TOOL_VERSION } from "./audit.js";
 export { PUBLIC_REPO_CHECKLIST } from "./checklist.js";
 export { checkForUpdate, compareSemver } from "./checkUpdate.js";
+export { computeChangelogDelta, changelogDeltaHasNotes } from "./changelogDelta.js";
+export type { ChangelogDelta } from "./changelogDelta.js";
+export { formatChangelogDelta } from "./changelogFormat.js";
+export type { ChangelogDeltaFormat, FormatChangelogDeltaOptions } from "./changelogFormat.js";
+export { readLocalChangelogMarkdown } from "./changelogLoad.js";
+export {
+  normalizeVersion,
+  parseChangelogMarkdown,
+  parseGitHubReleases,
+} from "./changelogParse.js";
+export type { ChangelogGroup, ChangelogRelease, GitHubReleaseLike } from "./changelogParse.js";
+export {
+  markVersionSeen,
+  readLastSeenVersion,
+  resolveWhatsNewStatePath,
+  shouldShowWhatsNew,
+} from "./whatsNewState.js";
+export type { WhatsNewStateFile } from "./whatsNewState.js";
 export {
   applyUpdate,
   classifyInstallPath,

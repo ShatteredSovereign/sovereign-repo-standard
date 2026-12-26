@@ -1,4 +1,7 @@
 {
+  "quality": {
+    "cliFiles": ["src/updateCommand.ts", "src/whatsNewCli.ts"]
+  },
   "security": {
     "allowChildProcess": [
       "src/checks/github.ts",

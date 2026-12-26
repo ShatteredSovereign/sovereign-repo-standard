@@ -13,7 +13,7 @@ export const PUBLIC_REPO_CHECKLIST: readonly ChecklistItem[] = [
     stage: "engineering",
     title: "Required repository documentation",
     requirement:
-      "Include README.md (install, usage, explicit limits), LICENSE, SECURITY.md (private vulnerability reporting), CONTRIBUTING.md, CHANGELOG.md, and structured .github/ISSUE_TEMPLATE forms.",
+      "Include README.md (install, usage, explicit limits), LICENSE, SECURITY.md (private vulnerability reporting), CONTRIBUTING.md, CHANGELOG.md (Keep a Changelog version headers), and structured .github/ISSUE_TEMPLATE forms.",
   },
   {
     id: "package-hygiene",
@@ -48,7 +48,7 @@ export const PUBLIC_REPO_CHECKLIST: readonly ChecklistItem[] = [
     stage: "cli",
     title: "Clean CLI UX, manual check-update, and redacted feedback",
     requirement:
-      "Provide deterministic --json output, manual-only check-update, redacted feedback command synced to issue templates, Star/Feedback links only in interactive --help/feedback (zero CI/pipe/JSON noise), and neutral stderr cross-hints only on real mismatch error paths. Optional, recommended for CLIs: zero-telemetry update UX with an offline build-age hint on interactive stderr and an explicit opt-in update / check-update --apply command that never modifies project-local installs.",
+      "Provide deterministic --json output, manual-only check-update, redacted feedback command synced to issue templates, Star/Feedback links only in interactive --help/feedback (zero CI/pipe/JSON noise), and neutral stderr cross-hints only on real mismatch error paths. Optional, recommended for CLIs: zero-telemetry update UX with an offline build-age hint on interactive stderr and an explicit opt-in update / check-update --apply command that never modifies project-local installs. When an update is available, print the local CHANGELOG.md What's New delta before updating.",
   },
   {
     id: "reproducible-benchmark",

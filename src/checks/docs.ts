@@ -31,14 +31,7 @@ export function runDocsChecks(ctx: CheckContext): CheckResult[] {
       "Add CONTRIBUTING.md documenting setup, verification commands, and coding standards.",
     ),
   );
-  results.push(
-    checkSimpleDoc(
-      ctx,
-      "docs.changelog-md",
-      "CHANGELOG.md",
-      "Add CHANGELOG.md tracking user-visible changes per release.",
-    ),
-  );
+  results.push(checkChangelogMd(ctx));
   results.push(checkIssueTemplates(ctx));
   return results;
 }
@@ -155,6 +148,35 @@ function checkSimpleDoc(
     severity: "info",
     path: relPath,
     message: `${relPath} is present.`,
+  };
+}
+
+const KEEP_A_CHANGELOG_HEADER = /^##\s+\[?(?:Unreleased|v?\d+\.\d+\.\d+)/im;
+
+function checkChangelogMd(ctx: CheckContext): CheckResult {
+  const missing = checkSimpleDoc(
+    ctx,
+    "docs.changelog-md",
+    "CHANGELOG.md",
+    "Add CHANGELOG.md tracking user-visible changes per release.",
+  );
+  if (missing.status !== "pass") return missing;
+  const read = readRepoFileBounded(ctx.rootDir, "CHANGELOG.md", ctx.maxFileBytes);
+  if (read.content !== null && KEEP_A_CHANGELOG_HEADER.test(read.content)) {
+    return {
+      ...missing,
+      message: "CHANGELOG.md is present and uses Keep a Changelog version headers.",
+    };
+  }
+  return {
+    id: "docs.changelog-md",
+    category: "docs",
+    status: "warn",
+    severity: "warn",
+    path: "CHANGELOG.md",
+    message: "CHANGELOG.md is present but does not use Keep a Changelog version headers (`## [X.Y.Z] - YYYY-MM-DD`).",
+    remediation:
+      "Use Keep a Changelog headers and group notes under Added, Fixed, Tax-Law Updates, and Changed. See docs/CHANGELOG-STANDARD.md.",
   };
 }
 

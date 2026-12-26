@@ -358,7 +358,7 @@ describe("update and check-update --apply commands", () => {
       await runCli(args, capture({ fetchFn }).io);
     }
     expect(fetchFn).not.toHaveBeenCalled();
-  }, 30_000);
+  }, 60_000);
 });
 
 describe("red-team: update command hardening", () => {

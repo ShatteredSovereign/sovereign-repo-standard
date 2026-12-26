@@ -172,9 +172,19 @@ function buildChangelogMd(): string {
 
 All notable changes to this project are documented in this file.
 
+The format is based on Keep a Changelog, and this project adheres to Semantic Versioning.
+
 ## [Unreleased]
 
+### Added
+
 - Initial release scaffolding.
+
+### Fixed
+
+### Tax-Law Updates
+
+### Changed
 `;
 }
 

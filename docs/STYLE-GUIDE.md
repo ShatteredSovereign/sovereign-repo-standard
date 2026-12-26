@@ -22,6 +22,7 @@ Every public repository `README.md` follows the same scan-friendly order:
 - **Interactive help & feedback:** Interactive `--help` and `feedback` subcommands include clean GitHub Star and pre-redacted Issue/Feedback URLs; stay completely silent in CI, piped output, or `--json` mode.
 - **Diagnostic cross-hints:** Emit neutral, factual hints pointing to a sibling `sovereign-*` repo **only** on real unsupported-input or format-mismatch error paths (`stderr` / error objects only — never `stdout`, never happy paths, never `postinstall`).
 - **Manual-only update checks:** Update checks run only when explicitly invoked (`check-update`), never silently on startup or install.
+- **Changelog & What's New:** Keep `CHANGELOG.md` in Keep a Changelog form (`## [X.Y.Z] - YYYY-MM-DD`) with `Added`, `Fixed`, `Tax-Law Updates`, and `Changed` sections. Manual update checks print the local release-notes delta before updating. First-launch What's New state stays in a local file and never phones home. See [CHANGELOG-STANDARD.md](CHANGELOG-STANDARD.md).
 - **Pure npm libraries:** Zero `postinstall` banners or console noise.
 
 ## 4. Voice & Copy Rules
