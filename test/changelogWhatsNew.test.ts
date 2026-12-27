@@ -167,9 +167,9 @@ describe("formatChangelogDelta", () => {
   it("renders a grouped text What's New report", () => {
     const text = formatChangelogDelta(delta, { format: "text" });
     expect(text).toContain("What's New (v0.1.0 -> v0.3.2)");
-    expect(text).toContain("New Features");
-    expect(text).toContain("Bug Fixes");
-    expect(text).toContain("Tax-Law / Statutory Updates");
+    expect(text).toContain("Features");
+    expect(text).toContain("Bug fixes");
+    expect(text).toContain("Tax-law updates / Standards");
     expect(text).toContain("- Export helper");
   });
 
@@ -244,9 +244,9 @@ describe("CLI check-update and whats-new", () => {
       fetchFn: async () => ({ ok: true, status: 200, json: async () => ({ version: "0.3.2" }) }),
     };
     expect(await runCli(["check-update"], io)).toBe(0);
-    expect(out).toContain("Update available: 0.1.0 -> 0.3.2");
+    expect(out).toContain("Local changelog notes: 0.1.0 -> 0.3.2");
     expect(out).toContain("What's New (v0.1.0 -> v0.3.2)");
-    expect(out).toContain("New Features");
+    expect(out).toContain("Features");
   });
 
   it("includes changelogDelta in check-update --json without extra network calls", async () => {
@@ -284,6 +284,10 @@ describe("CLI check-update and whats-new", () => {
     };
     expect(await runCli(["whats-new"], io)).toBe(0);
     expect(out).toContain("What's New (v0.0.0 -> v0.3.2)");
+    expect(readLastSeenVersion(statePath)).toBeNull();
+
+    out = "";
+    expect(await runCli(["whats-new", "--dismiss"], io)).toBe(0);
     expect(readLastSeenVersion(statePath)).toBe("0.3.2");
 
     out = "";

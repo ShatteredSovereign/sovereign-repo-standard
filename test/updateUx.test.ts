@@ -53,7 +53,7 @@ describe("offline build-age hint", () => {
   it("prints exactly one neutral line on an interactive stderr after 90 days", () => {
     const line = buildAgeHintLine(hintInput({ now: new Date(Date.UTC(2026, 0, 1) + 91 * DAY) }));
     expect(line).toBe(
-      'Note: sovereign-repo-standard 0.6.0 is over 90 days old. Run "sovereign-repo-standard check-update" to check npm.',
+      'Note: sovereign-repo-standard 0.6.0 is over 90 days old. Run "sovereign-repo-standard check-update" for local release notes, or "sovereign-repo-standard update" to upgrade.',
     );
     expect(line?.includes("\n")).toBe(false);
   });
@@ -243,23 +243,30 @@ const registry = (version: string) => async () => ({ ok: true, status: 200, json
 const GLOBAL_SCRIPT = "/usr/local/lib/node_modules/sovereign-repo-standard/dist/bin.js";
 const okRunner = (): CommandRunner => () => ({ status: 0, stdout: "", stderr: "" });
 
-describe("update and check-update --apply commands", () => {
+describe("update commands", () => {
   it("lists both commands in --help", async () => {
     const c = capture();
     expect(await runCli(["--help"], c.io)).toBe(0);
-    expect(c.out()).toContain("check-update [--apply] [--dry-run] [--json]");
-    expect(c.out()).toContain("update [--dry-run] [--json]");
+    expect(c.out()).toContain("check-update [--from <ver>] [--to <ver>] [--changelog <path>] [--json]");
+    expect(c.out()).toContain("update [--apply] [--dry-run] [--json]");
   });
 
   it("plain check-update never runs a package manager even for global installs", async () => {
     const runner = vi.fn<CommandRunner>(okRunner());
-    const c = capture({ fetchFn: registry("9.9.9"), scriptPath: GLOBAL_SCRIPT, commandRunner: runner });
+    const fetchFn = vi.fn(registry("9.9.9"));
+    const c = capture({
+      fetchFn,
+      scriptPath: GLOBAL_SCRIPT,
+      commandRunner: runner,
+      changelogMarkdown: "## [0.7.0] - 2026-12-24\n### Features\n- Notes\n",
+    });
     expect(await runCli(["check-update"], c.io)).toBe(0);
-    expect(c.out()).toContain("Update available: 0.6.0 -> 9.9.9");
+    expect(c.out()).toContain("Local changelog notes:");
     expect(runner).not.toHaveBeenCalled();
+    expect(fetchFn).not.toHaveBeenCalled();
   });
 
-  it.each([["update"], ["check-update", "--apply"]])("upgrades a global install for %j", async (...args) => {
+  it.each([["update"], ["update", "--apply"]])("upgrades a global install for %j", async (...args) => {
     const runner = vi.fn<CommandRunner>(okRunner());
     const c = capture({ fetchFn: registry("9.9.9"), scriptPath: GLOBAL_SCRIPT, commandRunner: runner });
     expect(await runCli(args, c.io)).toBe(0);
@@ -303,7 +310,7 @@ describe("update and check-update --apply commands", () => {
       expect(c.out()).toContain("install: local");
       expect(c.out()).toContain("npm install -D sovereign-repo-standard@latest");
       const j = capture({ fetchFn: registry("9.9.9"), scriptPath, commandRunner: runner });
-      expect(await runCli(["check-update", "--apply", "--json"], j.io)).toBe(0);
+      expect(await runCli(["update", "--json"], j.io)).toBe(0);
       const parsed = JSON.parse(j.out()) as { update: { applied: boolean; installMode: string } };
       expect(parsed.update).toMatchObject({ applied: false, installMode: "local" });
       expect(runner).not.toHaveBeenCalled();
@@ -344,18 +351,21 @@ describe("update and check-update --apply commands", () => {
     expect(runner).not.toHaveBeenCalled();
   });
 
-  it("rejects unknown options and --dry-run without --apply", async () => {
+  it("rejects unknown options on update and check-update", async () => {
     const c = capture({ fetchFn: registry("9.9.9") });
     expect(await runCli(["update", "--force"], c.io)).toBe(2);
     expect(c.err()).toContain("Unknown option for update: --force");
     const d = capture({ fetchFn: registry("9.9.9") });
     expect(await runCli(["check-update", "--dry-run"], d.io)).toBe(2);
+    expect(d.err()).toContain("Unknown option for check-update: --dry-run");
+    const apply = capture({ fetchFn: registry("9.9.9") });
+    expect(await runCli(["check-update", "--apply"], apply.io)).toBe(2);
   });
 
-  it("queries npm only for check-update and update, never for other commands", async () => {
+  it("queries npm only for update, never for check-update or other commands", async () => {
     const fetchFn = vi.fn(registry("9.9.9"));
-    for (const args of [["--version"], ["--help"], ["checklist"], ["audit", "."]]) {
-      await runCli(args, capture({ fetchFn }).io);
+    for (const args of [["--version"], ["--help"], ["checklist"], ["check-update"], ["audit", "."]]) {
+      await runCli(args, capture({ fetchFn, changelogMarkdown: "## [0.7.0] - 2026-12-24\n### Features\n- Notes\n" }).io);
     }
     expect(fetchFn).not.toHaveBeenCalled();
   }, 60_000);

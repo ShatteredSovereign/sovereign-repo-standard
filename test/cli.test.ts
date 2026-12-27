@@ -66,25 +66,30 @@ describe("CLI commands and output contracts", () => {
     expect(parsed.items.length).toBeGreaterThanOrEqual(6);
   });
 
-  it("handles manual check-update cleanly (up-to-date, newer available, and network error)", async () => {
+  it("handles offline check-update from the local changelog without network calls", async () => {
     expect(compareSemver("0.2.0", "0.1.0")).toBe(1);
     expect(compareSemver("0.1.0", "0.1.0")).toBe(0);
     expect(compareSemver("0.1.0", "1.0.0")).toBe(-1);
 
     const newer = makeIo({
-      fetchFn: async () => ({ ok: true, status: 200, json: async () => ({ version: "0.2.0" }) }),
+      version: "0.1.0",
+      changelogMarkdown: "## [0.2.0] - 2026-01-01\n### Features\n- Offline notes\n",
+      fetchFn: async () => {
+        throw new Error("network should not run");
+      },
     });
     expect(await runCli(["check-update", "--json"], newer.io)).toBe(0);
-    const newerJson = JSON.parse(newer.getOut()) as { updateAvailable: boolean; latestVersion: string };
+    const newerJson = JSON.parse(newer.getOut()) as { updateAvailable: boolean; toVersion: string; offline: boolean };
     expect(newerJson.updateAvailable).toBe(true);
-    expect(newerJson.latestVersion).toBe("0.2.0");
+    expect(newerJson.toVersion).toBe("0.2.0");
+    expect(newerJson.offline).toBe(true);
 
-    const failed = makeIo({
-      fetchFn: async () => ({ ok: false, status: 503, json: async () => ({}) }),
+    const current = makeIo({
+      version: "0.2.0",
+      changelogMarkdown: "## [0.2.0] - 2026-01-01\n### Features\n- Offline notes\n",
     });
-    expect(await runCli(["check-update", "--json"], failed.io)).toBe(1);
-    const failJson = JSON.parse(failed.getOut()) as { error?: string };
-    expect(failJson.error).toContain("503");
+    expect(await runCli(["check-update", "--json"], current.io)).toBe(0);
+    expect(JSON.parse(current.getOut()).updateAvailable).toBe(false);
   });
 
   it("keeps feedback URL field IDs strictly synchronized with .github/ISSUE_TEMPLATE/*.yml", () => {
@@ -181,26 +186,21 @@ describe("CLI commands and output contracts", () => {
       const fbBad = makeIo();
       expect(await runCli(["feedback", "--type", "invalid"], fbBad.io)).toBe(2);
 
-      // check-update text mode (up to date, update available, network throw)
+      // offline check-update text mode (up to date and newer changelog notes)
       const upToDate = makeIo({
-        fetchFn: async () => ({ ok: true, status: 200, json: async () => ({ version: "0.1.0" }) }),
+        version: "0.1.0",
+        changelogMarkdown: "## [0.1.0] - 2026-01-01\n### Features\n- Current\n",
       });
       expect(await runCli(["check-update"], upToDate.io)).toBe(0);
       expect(upToDate.getOut()).toContain("is up to date");
 
       const hasUpdate = makeIo({
-        fetchFn: async () => ({ ok: true, status: 200, json: async () => ({ version: "0.3.0" }) }),
+        version: "0.1.0",
+        changelogMarkdown: "## [0.3.0] - 2026-02-01\n### Features\n- Newer notes\n",
       });
       expect(await runCli(["check-update"], hasUpdate.io)).toBe(0);
-      expect(hasUpdate.getOut()).toContain("Update available:");
-
-      const netErr = makeIo({
-        fetchFn: async () => {
-          throw new Error("ECONNREFUSED");
-        },
-      });
-      expect(await runCli(["check-update"], netErr.io)).toBe(1);
-      expect(netErr.getErr()).toContain("ECONNREFUSED");
+      expect(hasUpdate.getOut()).toContain("Local changelog notes:");
+      expect(hasUpdate.getOut()).toContain("Newer notes");
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }

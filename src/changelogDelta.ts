@@ -43,6 +43,33 @@ export function computeChangelogDelta(
   return buildDelta(from, to, selected);
 }
 
+/**
+ * Compute the offline update delta from `currentVersion` to `targetVersion`.
+ * When `targetVersion` is omitted, the newest numbered changelog version is used.
+ * Never throws and never performs network I/O.
+ */
+export function checkUpdateFromChangelog(
+  source: unknown,
+  currentVersion: unknown,
+  targetVersion?: unknown,
+): ChangelogDelta {
+  const current = typeof currentVersion === "string" ? currentVersion : "";
+  const target =
+    typeof targetVersion === "string" && targetVersion.trim() !== ""
+      ? targetVersion
+      : (latestChangelogVersion(source) ?? current);
+  return computeChangelogDelta(source, current, target);
+}
+
+/** Newest numbered version in a changelog source, or `null` when none exist. */
+export function latestChangelogVersion(source: unknown): string | null {
+  const versions = loadReleases(source)
+    .map((release) => normalizeVersion(release.version))
+    .filter((version): version is string => version !== null);
+  if (versions.length === 0) return null;
+  return versions.reduce((best, version) => (compareSemver(version, best) > 0 ? version : best));
+}
+
 /** Return true when a delta contains at least one grouped note. */
 export function changelogDeltaHasNotes(delta: ChangelogDelta): boolean {
   return (

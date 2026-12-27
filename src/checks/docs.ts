@@ -176,7 +176,7 @@ function checkChangelogMd(ctx: CheckContext): CheckResult {
     path: "CHANGELOG.md",
     message: "CHANGELOG.md is present but does not use Keep a Changelog version headers (`## [X.Y.Z] - YYYY-MM-DD`).",
     remediation:
-      "Use Keep a Changelog headers and group notes under Added, Fixed, Tax-Law Updates, and Changed. See docs/CHANGELOG-STANDARD.md.",
+      "Use Keep a Changelog headers and group notes under Features, Bug fixes, Tax-law updates / Standards, and Changed. See docs/CHANGELOG-STANDARD.md.",
   };
 }
 

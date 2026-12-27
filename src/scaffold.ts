@@ -176,15 +176,15 @@ The format is based on Keep a Changelog, and this project adheres to Semantic Ve
 
 ## [Unreleased]
 
-### Added
+### Features
 
 - Initial release scaffolding.
 
-### Fixed
+### Bug fixes
 
-### Tax-Law Updates
+### Tax-law updates
 
-### Changed
+### Standards
 `;
 }
 

@@ -6,16 +6,26 @@ The format is based on Keep a Changelog, and this project adheres to Semantic Ve
 
 ## [Unreleased]
 
-### Added
+### Features
 
-- Added the Sovereign Suite Update Changelog and What's New standard: `parseChangelogMarkdown`, `parseGitHubReleases`, `computeChangelogDelta`, `formatChangelogDelta`, and the local `readLastSeenVersion` / `markVersionSeen` / `shouldShowWhatsNew` helpers. Manual `check-update` now prints the local release-notes delta before updating, and `whats-new` can reopen full notes. Nothing phones home in the background.
+- Structured Keep a Changelog sections (`Features`, `Bug fixes`, `Tax-law updates` / `Standards`) with a deterministic parser and aggregator that merges every release from the current version exclusive through the target version inclusive.
+- Strictly user-initiated offline `check-update [--from <ver>] [--to <ver>] [--changelog <path>] [--json]` and library helper `checkUpdateFromChangelog` that read local `CHANGELOG.md` or caller-supplied release notes and print the aggregated multi-version delta. No background phone-home and no automatic network calls on normal commands. npm is queried only by the explicit `update` command.
+- Dismissible first-launch `whats-new [--dismiss] [--state <path>] [--json]` that records the last dismissed version in a non-vault state file and stays silent after dismiss for that version.
+- Added the Sovereign Suite Update Changelog and What's New standard: `parseChangelogMarkdown`, `parseGitHubReleases`, `computeChangelogDelta`, `formatChangelogDelta`, and the local `readLastSeenVersion` / `markVersionSeen` / `shouldShowWhatsNew` helpers.
 - Raised the full-repository self-audit test timeouts so `test:coverage` stays reliable after the extra source modules.
 - Updated the README Failure-Mode Registry summary from 25 entries (FM-001 through FM-025) to the current 31 entries (FM-001 through FM-031), and replaced two em dashes in the README.
 
-### Fixed
+### Bug fixes
 
+- Fail closed with stderr and exit code `2` on unknown flags, missing option values, extra positionals, and trailing arguments after `--help` / `--version` across every CLI command.
+- Refuse What's New state and changelog paths that are symbolic links, contain NUL bytes or encoded traversal, or point into vault, `.env`, or other secret/sensitive locations, while allowing ancestor OS symlinks such as macOS `/var` -> `/private/var`.
 - Fixed the What's New default-state-path unit test so `XDG_CONFIG_HOME` and home-dir assertions use `path.join` and pass on Windows, macOS, and Linux.
 - Fixed the flaky `runs 16 concurrent audits deterministically` stress test, which timed out at 60 s on Windows / Node 22 in CI on `main` (2b36c51). It audited this repository itself 16 times, including a synchronous `npm audit` network subprocess per audit, and took 30-56 s on CI runners under v8 coverage. It now runs the same 16 concurrent audits against a fixed 300-file fixture in its own git work tree with `--offline`, which takes about 2 s locally under coverage. The 60 s timeout is unchanged, and the test still asserts that all 16 reports are identical and non-empty.
+
+### Standards
+
+- Keep `CHANGELOG.md` in Keep a Changelog form with `Features`, `Bug fixes`, and `Tax-law updates` / `Standards` sections.
+- User-facing copy describes AI integrations as BYOK, with optional enterprise consultation at `inquiries@infinitesystems.org`, and names Grok Build when a cloud build environment is mentioned.
 
 ## [0.7.0] - 2026-12-24
 
