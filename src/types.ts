@@ -347,6 +347,8 @@ export interface AuditOptions {
   readonly tsconfigs?: readonly string[];
   readonly inputs?: readonly string[];
   readonly tsErrorMode?: TsErrorRatchetMode;
+  /** Force TypeScript error measurement even when no TS error baseline is present. */
+  readonly measureTsErrors?: boolean;
 }
 
 export type {

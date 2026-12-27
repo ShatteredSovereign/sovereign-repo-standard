@@ -135,7 +135,13 @@ function runLocalAuditChecks(
   });
   const metrics: ArchitectureSummary = { ...archOut.summary, minFileCoveragePct: verifyOut.minFileCoveragePct };
   const ratchetOut = evaluateRatchet(resolvedRoot, opts.maxFileBytes, metrics);
-  const tsErrors = measureAuditTsErrors(resolvedRoot, listing.files, scope, options);
+  const tsErrors = measureAuditTsErrors({
+    rootDir: resolvedRoot,
+    files: listing.files,
+    scope,
+    options,
+    maxFileBytes: opts.maxFileBytes,
+  });
   const scanAndTs = evaluateScanAndTsRatchet({
     rootDir: resolvedRoot,
     files: listing.files,

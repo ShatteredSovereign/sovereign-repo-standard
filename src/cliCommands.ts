@@ -212,7 +212,11 @@ async function writeRatchetFromAudit(
   io: SubcommandIo,
   version: string,
 ): Promise<number> {
-  const report = await auditRepo(parsed.targetDir, { toolVersion: version, ...parsed.options });
+  const report = await auditRepo(parsed.targetDir, {
+    toolVersion: version,
+    ...parsed.options,
+    measureTsErrors: true,
+  });
   if (report.metrics === undefined) {
     io.stderr("Could not compute repository metrics for ratchet baseline.\n");
     return 2;

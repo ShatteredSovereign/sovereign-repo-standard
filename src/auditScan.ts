@@ -46,20 +46,34 @@ export function buildScopedCheckContext(
   };
 }
 
+/** Inputs for TypeScript error measurement during an audit. */
+interface MeasureAuditTsErrorsInput {
+  readonly rootDir: string;
+  readonly files: readonly string[];
+  readonly scope: ResolvedScanScope;
+  readonly options: AuditOptions;
+  readonly maxFileBytes: number;
+}
+
 /** Measure TypeScript errors for the current audit scan scope. */
-export function measureAuditTsErrors(
-  rootDir: string,
-  files: readonly string[],
-  scope: ResolvedScanScope,
-  options: AuditOptions,
-): TsErrorSnapshot {
-  return measureTsErrors(rootDir, {
-    files,
-    sourceRoots: scope.sourceRoots,
-    tsconfigs: scope.tsconfigs,
-    includeRootFileProgram: scope.rootsExplicit,
-    ...(options.tsModule !== undefined ? { tsModule: options.tsModule as never } : {}),
+export function measureAuditTsErrors(input: MeasureAuditTsErrorsInput): TsErrorSnapshot {
+  if (!shouldMeasureTsErrors(input)) {
+    return { available: true, total: 0, byFile: {} };
+  }
+  return measureTsErrors(input.rootDir, {
+    files: input.files,
+    sourceRoots: input.scope.sourceRoots,
+    tsconfigs: input.scope.tsconfigs,
+    includeRootFileProgram: input.scope.rootsExplicit,
+    ...(input.options.tsModule !== undefined ? { tsModule: input.options.tsModule as never } : {}),
   });
+}
+
+function shouldMeasureTsErrors(input: MeasureAuditTsErrorsInput): boolean {
+  if (input.options.measureTsErrors === true) return true;
+  const baseline = readRatchetBaseline(input.rootDir, input.maxFileBytes);
+  if (baseline === null) return false;
+  return baseline.tsErrorCount !== undefined || baseline.tsErrorsByFile !== undefined;
 }
 
 /** Inputs for configured-input coverage and TypeScript error ratchet checks. */

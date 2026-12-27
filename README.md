@@ -247,7 +247,7 @@ if (!result.safe) {
 Existing repositories can adopt these gates one step at a time:
 
 1. Keep the current pin and config. Default `src/` scanning and architecture ratchets are unchanged.
-2. Run `ratchet init` to record an aggregate TypeScript error count alongside architecture metrics. Legacy `.sovereign-ratchet.json` files without `tsErrorCount` skip `ratchet.ts-errors`.
+2. Run `ratchet init` to record an aggregate TypeScript error count alongside architecture metrics. Legacy `.sovereign-ratchet.json` files without `tsErrorCount` skip `ratchet.ts-errors`. Ordinary audits measure TypeScript errors only after that baseline exists, so existing pins keep their previous audit cost.
 3. Opt in to the zero-hide per-file baseline with `ratchet init --per-file` or `"ratchet": { "tsErrors": "per-file" }`. Each file may only stay equal or decrease; a new file starts at `0`.
 4. List every package or extension directory in `extensionRoots` / `--extension-roots` so complexity, TypeScript, and PR-gate coverage include those trees. A missing or empty configured root fails `verification.configured-inputs` instead of reporting a false green.
 

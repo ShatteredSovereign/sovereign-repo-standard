@@ -207,6 +207,18 @@ describe("optional per-file TypeScript error baseline (zero-hide ratchet)", () =
     expect(tightened.tsErrorsByFile["src/a.ts"] ?? 0).toBe(0);
   });
 
+  it("skips TypeScript error measurement until a TS error baseline is recorded", async () => {
+    const dir = makeTmpDir();
+    writeTsRepo(dir, { "src/a.ts": TYPE_ERROR });
+    const skipped = await auditRepo(dir, { offline: true });
+    expect(skipped.tsErrors?.total).toBe(0);
+    expect(skipped.checks.find((c) => c.id === "ratchet.ts-errors")?.status).toBe("skip");
+
+    const measured = await auditRepo(dir, { offline: true, measureTsErrors: true });
+    expect(measured.tsErrors?.total).toBe(1);
+    expect(measured.tsErrors?.byFile["src/a.ts"]).toBe(1);
+  });
+
   it("collects per-file regressions without letting a fix hide a new error", () => {
     const regressions = collectPerFileRegressions(
       { "src/a.ts": 1, "src/b.ts": 0 },
