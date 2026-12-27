@@ -1,6 +1,6 @@
 {
   "quality": {
-    "cliFiles": ["src/updateCommand.ts", "src/whatsNewCli.ts"]
+    "cliFiles": ["src/updateCommand.ts", "src/whatsNewCli.ts", "src/checkUpdateNotes.ts", "src/cliCommands.ts", "src/cliCoreCommands.ts", "src/cliDispatch.ts", "src/cliIo.ts"]
   },
   "security": {
     "allowChildProcess": [

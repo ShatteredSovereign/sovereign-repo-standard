@@ -64,4 +64,14 @@ try {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
+// 6. Offline check-update and unknown-flag exit 2.
+const notes = runBin(["check-update", "--from", "0.6.0", "--to", "0.7.0", "--json"], { CI: "true" });
+assert.equal(notes.status, 0, notes.stderr);
+assert.equal(JSON.parse(notes.stdout).offline, true);
+const unknownFlag = runBin(["audit", ".", "--bogus"], { CI: "true" });
+assert.equal(unknownFlag.status, 2);
+assert.equal(unknownFlag.stderr.includes("Unknown option for audit"), true);
+const helpExtra = runBin(["--help", "extra"], { CI: "true" });
+assert.equal(helpExtra.status, 2);
+
 console.log(`smoke: PASS (self-audit score ${parsed.summary.score}/100, ${parsed.summary.passed}/${parsed.summary.total} checks passed)`);

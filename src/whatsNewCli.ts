@@ -8,12 +8,14 @@
 import * as os from "node:os";
 import { computeChangelogDelta, changelogDeltaHasNotes } from "./changelogDelta.js";
 import { formatChangelogDelta } from "./changelogFormat.js";
-import { readLocalChangelogMarkdown } from "./changelogLoad.js";
+import { loadLocalChangelog } from "./changelogLoad.js";
+import { parseCliArgs } from "./cliFlags.js";
 import {
   markVersionSeen,
-  readLastSeenVersion,
   resolveWhatsNewStatePath,
   shouldShowWhatsNew,
+  whatsNewFromVersion,
+  whatsNewStatePathError,
 } from "./whatsNewState.js";
 
 /** Process I/O subset needed by the whats-new command. */
@@ -28,83 +30,127 @@ export interface WhatsNewIo {
   readonly statePath?: string;
 }
 
-const ALLOWED_FLAGS = new Set(["--json", "--all", "--peek"]);
-
-interface WhatsNewFlags {
-  readonly json: boolean;
-  readonly all: boolean;
-  readonly peek: boolean;
-  readonly error?: string;
-}
+const WHATS_NEW_VALUES = new Set(["--state", "--changelog"]);
+const WHATS_NEW_FLAGS = new Set([
+  "--json",
+  "--all",
+  "--peek",
+  "--dismiss",
+  "--state",
+  "--changelog",
+  "--help",
+  "-h",
+]);
 
 /**
- * Handle `whats-new [--all] [--peek] [--json]`.
- * Shows unseen notes after an update, or the full local changelog with `--all`.
+ * Handle `whats-new [--all] [--peek] [--dismiss] [--state <path>] [--changelog <path>] [--json]`.
+ * Shows unseen notes until dismissed, or the full local changelog with `--all`.
  */
 export function handleWhatsNewCommand(
   args: readonly string[],
   io: WhatsNewIo,
   version: string,
 ): number {
-  const flags = parseWhatsNewFlags(args);
-  if (flags.error !== undefined) {
-    io.stderr(flags.error + "\n");
+  const parsed = parseCliArgs(args, {
+    command: "whats-new",
+    allowedFlags: WHATS_NEW_FLAGS,
+    valueFlags: WHATS_NEW_VALUES,
+    maxPositionals: 0,
+  });
+  if (parsed.error !== undefined) {
+    io.stderr(parsed.error + "\n");
     return 2;
   }
-  return emitWhatsNew(flags, io, version);
+  if (parsed.help) {
+    io.stdout(
+      "Usage: sovereign-repo-standard whats-new [--all] [--peek] [--dismiss] [--state <path>] [--changelog <path>] [--json]\n",
+    );
+    return 0;
+  }
+  return emitWhatsNew(parsed, io, version);
 }
 
-function parseWhatsNewFlags(args: readonly string[]): WhatsNewFlags {
-  const unknown = args.find((arg) => !ALLOWED_FLAGS.has(arg));
-  const flags = new Set(args);
-  const parsed = { json: flags.has("--json"), all: flags.has("--all"), peek: flags.has("--peek") };
-  if (unknown !== undefined) return { ...parsed, error: `Unknown option for whats-new: ${unknown}` };
-  return parsed;
+function emitWhatsNew(
+  parsed: { readonly flags: Set<string>; readonly values: Map<string, string> },
+  io: WhatsNewIo,
+  version: string,
+): number {
+  const statePath = resolveStatePath(parsed.values.get("--state"), io);
+  const pathError = whatsNewStatePathError(statePath);
+  if (pathError !== null) {
+    io.stderr(pathError + "\n");
+    return 2;
+  }
+  if (parsed.flags.has("--dismiss")) return emitDismiss(parsed.flags.has("--json"), statePath, version, io);
+  return emitNotes(parsed, io, version, statePath);
 }
 
-function emitWhatsNew(flags: WhatsNewFlags, io: WhatsNewIo, version: string): number {
-  const statePath = resolveStatePath(io);
-  const delta = computeChangelogDelta(loadMarkdown(io), fromVersionFor(flags, statePath), version);
-  const show = shouldEmitNotes(flags, statePath, version);
-  writeWhatsNewOutput(flags, io, { delta, show, statePath, version });
-  persistSeenVersion(flags, show, statePath, version);
+function emitDismiss(json: boolean, statePath: string, version: string, io: WhatsNewIo): number {
+  if (!markVersionSeen(statePath, version)) {
+    io.stderr("Unable to write What's New state file\n");
+    return 2;
+  }
+  if (json) {
+    io.stdout(JSON.stringify({ dismissed: true, version }, null, 2) + "\n");
+    return 0;
+  }
+  io.stdout(`What's New dismissed for v${version}.\n`);
   return 0;
 }
 
-function loadMarkdown(io: WhatsNewIo): string {
-  return io.changelogMarkdown ?? readLocalChangelogMarkdown(io.scriptPath, io.cwd ?? process.cwd()) ?? "";
+function emitNotes(
+  parsed: { readonly flags: Set<string>; readonly values: Map<string, string> },
+  io: WhatsNewIo,
+  version: string,
+  statePath: string,
+): number {
+  const markdown = loadNotesMarkdown(parsed.values.get("--changelog"), io);
+  if (markdown.error !== undefined) {
+    io.stderr(markdown.error + "\n");
+    return 2;
+  }
+  const all = parsed.flags.has("--all");
+  const from = all ? "0.0.0" : whatsNewFromVersion(statePath);
+  const delta = computeChangelogDelta(markdown.text, from, version);
+  const show = all || shouldShowWhatsNew(statePath, version);
+  writeWhatsNewOutput(parsed.flags.has("--json"), io, { delta, show, version, all });
+  return 0;
 }
 
-function fromVersionFor(flags: WhatsNewFlags, statePath: string): string {
-  if (flags.all) return "0.0.0";
-  return readLastSeenVersion(statePath) ?? "0.0.0";
+function loadNotesMarkdown(
+  changelogPath: string | undefined,
+  io: WhatsNewIo,
+): { readonly text: string; readonly error?: string } {
+  if (changelogPath !== undefined) {
+    const loaded = loadLocalChangelog({ explicitPath: changelogPath });
+    if (loaded.error !== undefined) return { text: "", error: loaded.error };
+    return { text: loaded.markdown ?? "" };
+  }
+  if (io.changelogMarkdown !== undefined) return { text: io.changelogMarkdown };
+  const loaded = loadLocalChangelog({
+    ...(io.scriptPath !== undefined ? { scriptPath: io.scriptPath } : {}),
+    cwd: io.cwd ?? process.cwd(),
+  });
+  return { text: loaded.markdown ?? "" };
 }
 
-function shouldEmitNotes(flags: WhatsNewFlags, statePath: string, version: string): boolean {
-  return flags.all || shouldShowWhatsNew(statePath, version);
-}
-
-function persistSeenVersion(flags: WhatsNewFlags, show: boolean, statePath: string, version: string): void {
-  if (!show || flags.peek) return;
-  markVersionSeen(statePath, version);
-}
-
-function resolveStatePath(io: WhatsNewIo): string {
+function resolveStatePath(explicit: string | undefined, io: WhatsNewIo): string {
+  if (explicit !== undefined && explicit.trim() !== "") return explicit;
   if (io.statePath !== undefined && io.statePath.trim() !== "") return io.statePath;
   return resolveWhatsNewStatePath(io.env ?? {}, io.homedir ?? os.homedir());
 }
 
 function writeWhatsNewOutput(
-  flags: WhatsNewFlags,
+  json: boolean,
   io: WhatsNewIo,
   view: {
     readonly delta: ReturnType<typeof computeChangelogDelta>;
     readonly show: boolean;
-    readonly statePath: string;
     readonly version: string;
+    readonly all: boolean;
   },
 ): void {
-  if (flags.json) {
+  if (json) {
     io.stdout(JSON.stringify({ show: view.show, version: view.version, delta: view.delta }, null, 2) + "\n");
     return;
   }
@@ -112,7 +158,7 @@ function writeWhatsNewOutput(
     io.stdout("No unseen release notes.\n");
     return;
   }
-  if (!changelogDeltaHasNotes(view.delta) && !flags.all) {
+  if (!changelogDeltaHasNotes(view.delta) && !view.all) {
     io.stdout(`What's New (v${view.version})\n\nNo documented changes in this range.\n`);
     return;
   }

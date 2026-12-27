@@ -146,7 +146,7 @@ function missingMarkers(source: string, markers: readonly string[]): boolean {
 
 /**
  * Informative check for the optional zero-telemetry update UX: an offline
- * build-age hint and an explicit opt-in `update` / `check-update --apply`
+ * build-age hint and an explicit opt-in `update`
  * command. It never warns or fails, so repositories that only ship the
  * required manual `check-update` keep their score.
  */
@@ -168,7 +168,7 @@ function checkZeroTelemetryUpdate(ctx: CheckContext, pkg: ParsedPackageJson | nu
       path: "src/",
       message: `Optional zero-telemetry update UX not detected: ${missing.join(", ")} (informative only; manual check-update remains the requirement).`,
       remediation:
-        "Optional: add an offline build-age hint on interactive stderr (baked TOOL_RELEASE_DATE, suppressed in CI, pipes, --json, --quiet, and NO_UPDATE_NOTIFIER) and an explicit update / check-update --apply command that never modifies project-local installs.",
+        "Optional: add an offline build-age hint on interactive stderr (baked TOOL_RELEASE_DATE, suppressed in CI, pipes, --json, --quiet, and NO_UPDATE_NOTIFIER) and an explicit update command that never modifies project-local installs.",
     };
   }
   return {

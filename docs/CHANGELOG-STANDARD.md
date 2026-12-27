@@ -14,9 +14,9 @@ Group notes under these sections:
 
 | Section heading | Aggregated group |
 | --- | --- |
-| `Added` / `New Features` | `features` |
-| `Fixed` / `Bug Fixes` | `bugFixes` |
-| `Tax-Law Updates` / `Statutory Updates` | `taxLawUpdates` |
+| `Features` / `Added` / `New Features` | `features` |
+| `Bug fixes` / `Fixed` / `Bug Fixes` | `bugFixes` |
+| `Tax-law updates` / `Standards` / `Statutory Updates` | `taxLawUpdates` |
 | `Changed` / `Breaking` | `changed` |
 
 `## [Unreleased]` is parsed and ignored by version deltas. Tags may include a leading `v`.
@@ -41,9 +41,9 @@ Malformed, empty, or truncated input returns an empty delta and never throws.
 
 ## Formatter
 
-`formatChangelogDelta(delta, { format: "text" | "markdown" | "json" })` produces a concise `What's New (vX.Y.Z -> vA.B.C)` report grouped by New Features, Bug Fixes, Tax-Law / Statutory Updates, and Changed.
+`formatChangelogDelta(delta, { format: "text" | "markdown" | "json" })` produces a concise `What's New (vX.Y.Z -> vA.B.C)` report grouped by Features, Bug fixes, Tax-law updates / Standards, and Changed.
 
-Manual `sovereign-repo-standard check-update` reads the local package `CHANGELOG.md` (or injected GitHub Releases JSON) and prints that report before any update action.
+Manual `sovereign-repo-standard check-update` reads the local package `CHANGELOG.md` (or injected GitHub Releases JSON) and prints that report. It makes no network calls. The explicit `update` command is the npm upgrade path.
 
 ## First-launch What's New state
 
@@ -64,14 +64,15 @@ if (shouldShowWhatsNew(statePath, currentVersion)) {
 
 - `readLastSeenVersion(statePath)` returns the last dismissed version, or `null` when the file is missing or malformed.
 - `shouldShowWhatsNew(statePath, currentVersion)` is true on first launch and after an upgrade.
-- `markVersionSeen(statePath, version)` writes `{ "lastSeenVersion": "X.Y.Z" }` atomically.
+- `markVersionSeen(statePath, version)` (also exported as `dismissWhatsNew`) writes `{ "lastSeenVersion": "X.Y.Z", "dismissedVersion": "X.Y.Z" }` atomically.
 
-The state file is local only. Paths whose segments include `vault`, `vaults`, `.vault`, `sovereign-vault`, or `.sovereign-vault` are refused. Override the CLI default with `SOVEREIGN_WHATS_NEW_STATE`.
+The state file is local only. Paths whose segments include `vault`, `vaults`, `.vault`, `sovereign-vault`, `.sovereign-vault`, `.sovereign/vault`, `.env`, or other secret/sensitive names are refused. Symlink targets are refused with `lstatSync`. Override the CLI default with `SOVEREIGN_WHATS_NEW_STATE`.
 
-`sovereign-repo-standard whats-new` shows unseen notes for the running version. `whats-new --all` reprints the full local changelog. `whats-new --peek` shows notes without marking the version seen.
+`sovereign-repo-standard whats-new` shows unseen notes for the running version until `whats-new --dismiss`. `whats-new --all` reprints the full local changelog. `whats-new --peek` shows notes without dismissing them.
 
 ## Zero-phone-home rules
 
 - Parsing, aggregation, formatting, and What's New state use local files only.
-- `check-update` still queries npm only because the user ran it. Changelog notes come from local `CHANGELOG.md` or caller-supplied GitHub Releases JSON.
+- `check-update` is offline and user-initiated. Changelog notes come from local `CHANGELOG.md` or caller-supplied GitHub Releases JSON.
+- `update` queries npm only because the user ran it.
 - No startup hook, install hook, or background job reads or writes What's New state.

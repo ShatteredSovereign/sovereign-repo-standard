@@ -6,7 +6,7 @@
 
 TypeScript CLI and library that audits repositories for senior-grade architecture, Ousterhout deep-module design, zero-LLM prompt-injection & Trojan Source security, code-ratchet regressions, verification proof, and release hygiene, with one-command scaffolding and a fork-safe PR gate.
 
-Built as the shared quality baseline behind the Sovereign public repository suite: no third-party runtime dependencies (its only runtime dependency is the first-party, zero-dependency [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails), which every audit runs under the hood), deterministic JSON output, symlink-safe filesystem inspection, OIDC Trusted Publishing checks, and one-command scaffolding for missing repository standards.
+Built as the shared quality baseline behind the Sovereign public repository suite: no third-party runtime dependencies (its only runtime dependency is the first-party, zero-dependency [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails), which every audit runs under the hood), deterministic JSON output, symlink-safe filesystem inspection, OIDC Trusted Publishing checks, and one-command scaffolding for missing repository standards. AI integrations in the suite are BYOK out of the box; optional enterprise or custom consultation is available at `inquiries@infinitesystems.org`. Cloud build environments are referred to as Grok Build.
 
 ![Terminal demo: self-audit scoring 100/100, auditing a minimal repo that fails with remediation hints, scaffolding the missing standard files with init and re-auditing, neutral cross-hints that point a .pdf input to sovereign-pdf-extract and the secrets command to sovereign-repo-guardrails, the benchmark and stress report, a feedback draft with a synthetic token and home path redacted, and the unit, stress and red-team tests passing](https://raw.githubusercontent.com/ShatteredSovereign/sovereign-repo-standard/main/docs/demo.gif)
 
@@ -87,17 +87,18 @@ sovereign-repo-standard audit . --github
 # Print the full public-repo launch checklist
 sovereign-repo-standard checklist
 
-# Manual-only update check (zero automatic/background network calls)
+# Offline changelog delta (zero network calls; user-initiated only)
 sovereign-repo-standard check-update --json
+sovereign-repo-standard check-update --from 0.6.0 --to 0.7.0
 
-# Local What's New notes after an update, or the full changelog
+# Local What's New notes after an update, dismiss them, or print the full changelog
 sovereign-repo-standard whats-new
+sovereign-repo-standard whats-new --dismiss
 sovereign-repo-standard whats-new --all
 
 # Explicit opt-in update: upgrades global installs only; previews with --dry-run
 sovereign-repo-standard update --dry-run
 sovereign-repo-standard update
-sovereign-repo-standard check-update --apply
 
 # Draft a redacted bug report or feature request URL
 sovereign-repo-standard feedback --type bug --title "Short summary"
@@ -107,9 +108,10 @@ sovereign-repo-standard feedback --type bug --title "Short summary"
 
 Nothing runs in the background and nothing phones home. Two opt-in features help users stay current without telemetry:
 
-- **Offline build-age hint**: the release date is baked into the build (`TOOL_RELEASE_DATE`). When a build is more than 90 days old, interactive terminals get one neutral line on stderr, for example `Note: sovereign-repo-standard 0.6.0 is over 90 days old. Run "sovereign-repo-standard check-update" to check npm.` It makes zero network calls, starts no watcher, and writes no state file. It is suppressed when stderr is not a TTY, when `CI` is set, with `--json`, `--format=json`, or `--quiet`, and when `NO_UPDATE_NOTIFIER` is set.
-- **Explicit `update` command**: `sovereign-repo-standard update` (or `check-update --apply`) queries npm only because you ran it. It detects how the CLI was installed. Global npm, pnpm, yarn, or bun installs are upgraded with that package manager, spawned without a shell. Project-local `node_modules` installs, `npx` caches, source checkouts, and unknown layouts are never modified, so lockfiles stay untouched; the exact command to run is printed instead (`npm install -D sovereign-repo-standard@latest`, `npx sovereign-repo-standard@latest`, and so on). `--dry-run` previews the command without running it. With `--json`, the result adds an `update` object (`installMode`, `packageManager`, `upgradeCommand`, `applied`, `dryRun`).
-- **What's New release notes**: when a manual `check-update` finds a newer version, the CLI reads the local `CHANGELOG.md` (or caller-supplied GitHub Releases JSON through the library API) and prints a grouped What's New delta before updating. `sovereign-repo-standard whats-new` shows unseen notes once after an upgrade, using a local state file only. See [docs/CHANGELOG-STANDARD.md](docs/CHANGELOG-STANDARD.md).
+- **Offline build-age hint**: the release date is baked into the build (`TOOL_RELEASE_DATE`). When a build is more than 90 days old, interactive terminals get one neutral line on stderr, for example `Note: sovereign-repo-standard 0.6.0 is over 90 days old. Run "sovereign-repo-standard check-update" for local release notes, or "sovereign-repo-standard update" to upgrade.` It makes zero network calls, starts no watcher, and writes no state file. It is suppressed when stderr is not a TTY, when `CI` is set, with `--json`, `--format=json`, or `--quiet`, and when `NO_UPDATE_NOTIFIER` is set.
+- **Offline `check-update`**: `sovereign-repo-standard check-update` reads the local `CHANGELOG.md` and prints the aggregated multi-version delta from the current version to a newer changelog version. `--from`, `--to`, `--changelog`, and `--json` are supported. It never contacts npm.
+- **Explicit `update` command**: `sovereign-repo-standard update` queries npm only because you ran it. It detects how the CLI was installed. Global npm, pnpm, yarn, or bun installs are upgraded with that package manager, spawned without a shell. Project-local `node_modules` installs, `npx` caches, source checkouts, and unknown layouts are never modified, so lockfiles stay untouched; the exact command to run is printed instead (`npm install -D sovereign-repo-standard@latest`, `npx sovereign-repo-standard@latest`, and so on). `--dry-run` previews the command without running it. With `--json`, the result adds an `update` object (`installMode`, `packageManager`, `upgradeCommand`, `applied`, `dryRun`).
+- **What's New release notes**: `sovereign-repo-standard whats-new` shows unseen notes after an upgrade and keeps showing them until `whats-new --dismiss`. State lives in a local non-vault file; symlink, vault, `.env`, and other sensitive paths are refused. See [docs/CHANGELOG-STANDARD.md](docs/CHANGELOG-STANDARD.md).
 
 Exit codes:
 - `0`: audit passed (or command succeeded)
@@ -174,17 +176,17 @@ if (!report.passed) {
 
 ```ts
 import {
-  computeChangelogDelta,
+  checkUpdateFromChangelog,
   formatChangelogDelta,
-  markVersionSeen,
+  dismissWhatsNew,
   shouldShowWhatsNew,
 } from "sovereign-repo-standard";
 
-const delta = computeChangelogDelta(changelogMarkdown, "0.1.0", "0.3.2");
+const delta = checkUpdateFromChangelog(changelogMarkdown, "0.1.0", "0.3.2");
 console.log(formatChangelogDelta(delta, { format: "markdown" }));
 
 if (shouldShowWhatsNew(statePath, "0.3.2")) {
-  markVersionSeen(statePath, "0.3.2");
+  dismissWhatsNew(statePath, "0.3.2");
 }
 ```
 
@@ -241,7 +243,7 @@ See [docs/BENCHMARK.md](docs/BENCHMARK.md) for measured timings, peak memory, an
 - **Not a git-history secret scanner**: `workflows.no-leaked-secrets` checks workflow YAML files for obvious hardcoded token prefixes, not full repository history or entropy scanning. Since v0.5.0 every audit runs the [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) secret scan (`guardrails.secrets`), which reads current files, not git history; it inherits that scanner's documented limits (for example encoded or split keys).
 - **Static YAML & source heuristics**: workflow and CLI checks intentionally avoid executing untrusted repository code or heavy YAML/AST parsers so auditing untrusted repos stays fast, dependency-free, and safe against ReDoS. Unusual YAML anchors or dynamically constructed CLI flags may require manual review.
 - **Deterministic static analysis, not full semantic review**: structural complexity, Ousterhout design heuristics, invisible-Unicode detection, and multi-signal/n-gram prompt-injection scanning block stealth attacks, slop, and sabotage deterministically without an LLM, but a polite, syntactically clean PR that subtly breaks domain logic with ordinary prose still requires tests and human/semantic review.
-- **Network behavior & `--offline` mode**: `init`, `ratchet`, `checklist`, and the offline build-age hint make zero network calls; `check-update` and `update` only contact npm when manually invoked. During `audit` and `pr-gate`, every local check is offline **except** `guardrails.npm-audit` (which invokes `npm audit` against the npm advisory endpoint when `package-lock.json` is present) and optional `--github` (which queries GitHub via `gh`). Pass `--offline` (or `--no-guardrails`) for a strictly zero-network local audit (`--offline` cannot be combined with `--github`).
+- **Network behavior & `--offline` mode**: `init`, `ratchet`, `checklist`, `check-update`, `whats-new`, and the offline build-age hint make zero network calls. `update` contacts npm only when manually invoked. During `audit` and `pr-gate`, every local check is offline **except** `guardrails.npm-audit` (which invokes `npm audit` against the npm advisory endpoint when `package-lock.json` is present) and optional `--github` (which queries GitHub via `gh`). Pass `--offline` (or `--no-guardrails`) for a strictly zero-network local audit (`--offline` cannot be combined with `--github`).
 
 ## Star & Feedback
 

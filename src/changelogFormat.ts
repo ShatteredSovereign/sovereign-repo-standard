@@ -17,9 +17,9 @@ export interface FormatChangelogDeltaOptions {
 }
 
 const GROUP_TITLES = [
-  ["features", "New Features"],
-  ["bugFixes", "Bug Fixes"],
-  ["taxLawUpdates", "Tax-Law / Statutory Updates"],
+  ["features", "Features"],
+  ["bugFixes", "Bug fixes"],
+  ["taxLawUpdates", "Tax-law updates / Standards"],
   ["changed", "Changed"],
 ] as const;
 

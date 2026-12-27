@@ -50,6 +50,7 @@ const ISO_DATE_PREFIX = /^(\d{4}-\d{2}-\d{2})/;
 const MAX_CHANGELOG_CHARS = 1_048_576;
 
 const SECTION_GROUPS: Readonly<Record<string, ChangelogGroup>> = {
+  features: "features",
   added: "features",
   "new features": "features",
   "new feature": "features",
@@ -59,6 +60,8 @@ const SECTION_GROUPS: Readonly<Record<string, ChangelogGroup>> = {
   "tax-law updates": "taxLawUpdates",
   "tax law updates": "taxLawUpdates",
   "statutory updates": "taxLawUpdates",
+  standards: "taxLawUpdates",
+  standard: "taxLawUpdates",
   changed: "changed",
   breaking: "changed",
   "breaking changes": "changed",
@@ -149,7 +152,9 @@ function classifyUnsectionedBullet(item: string): ChangelogGroup {
   const lower = item.toLowerCase();
   if (lower.startsWith("added") || lower.startsWith("new ")) return "features";
   if (lower.startsWith("fixed") || lower.startsWith("fix ")) return "bugFixes";
-  if (lower.startsWith("tax-law") || lower.startsWith("statutory")) return "taxLawUpdates";
+  if (lower.startsWith("tax-law") || lower.startsWith("statutory") || lower.startsWith("standard")) {
+    return "taxLawUpdates";
+  }
   return "changed";
 }
 

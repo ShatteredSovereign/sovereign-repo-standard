@@ -1,10 +1,11 @@
 /**
- * CLI handlers for `check-update`, `check-update --apply`, and `update`.
+ * CLI handler for the explicit npm `update` command.
  *
  * @packageDocumentation
  */
 
 import { checkForUpdate } from "./checkUpdate.js";
+import { parseCliArgs } from "./cliFlags.js";
 import type { FetchLike } from "./checkUpdate.js";
 import { changelogDeltaHasNotes, computeChangelogDelta } from "./changelogDelta.js";
 import type { ChangelogDelta } from "./changelogDelta.js";
@@ -35,24 +36,30 @@ export interface UpdateIo {
 }
 
 const PACKAGE_NAME = "sovereign-repo-standard";
-const ALLOWED_FLAGS = new Set(["--json", "--apply", "--dry-run", "--quiet"]);
+const UPDATE_FLAGS = new Set(["--json", "--apply", "--dry-run", "--quiet", "--help", "-h"]);
 
 interface UpdateFlags {
   readonly json: boolean;
   readonly apply: boolean;
   readonly dryRun: boolean;
+  readonly help: boolean;
   readonly error?: string;
 }
 
 function parseUpdateFlags(command: string, args: readonly string[]): UpdateFlags {
-  const unknown = args.find((a) => !ALLOWED_FLAGS.has(a));
-  const flags = new Set(args);
-  const base = { json: flags.has("--json"), dryRun: flags.has("--dry-run") };
-  if (unknown !== undefined) return { ...base, apply: false, error: `Unknown option for ${command}: ${unknown}` };
-  if (command === "check-update" && base.dryRun && !flags.has("--apply")) {
-    return { ...base, apply: false, error: "--dry-run requires --apply (or use the update command)" };
-  }
-  return { ...base, apply: command === "update" || flags.has("--apply") };
+  const parsed = parseCliArgs(args, {
+    command,
+    allowedFlags: UPDATE_FLAGS,
+    valueFlags: new Set(),
+    maxPositionals: 0,
+  });
+  return {
+    json: parsed.flags.has("--json"),
+    dryRun: parsed.flags.has("--dry-run"),
+    apply: true,
+    help: parsed.help,
+    ...(parsed.error !== undefined ? { error: parsed.error } : {}),
+  };
 }
 
 function detectMode(io: UpdateIo): { readonly mode: InstallMode; readonly scriptPath: string | undefined } {
@@ -132,11 +139,11 @@ function reportNoChange(result: CheckUpdateResult, flags: UpdateFlags, io: Updat
 }
 
 /**
- * Handle `check-update [--apply] [--dry-run] [--json]` and `update [--dry-run] [--json]`.
- * Queries npm only because the user explicitly ran one of these commands.
+ * Handle `update [--apply] [--dry-run] [--json]`.
+ * Queries npm only because the user explicitly ran this command.
  */
 export async function handleUpdateCommand(
-  command: "check-update" | "update",
+  command: "update",
   args: readonly string[],
   io: UpdateIo,
   version: string,
@@ -145,6 +152,10 @@ export async function handleUpdateCommand(
   if (flags.error !== undefined) {
     io.stderr(flags.error + "\n");
     return 2;
+  }
+  if (flags.help) {
+    io.stdout("Usage: sovereign-repo-standard update [--apply] [--dry-run] [--json]\n");
+    return 0;
   }
   const result = await checkForUpdate({
     packageName: PACKAGE_NAME,
