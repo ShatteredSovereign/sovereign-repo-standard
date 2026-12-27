@@ -12,6 +12,7 @@ import { createRequire } from "node:module";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type * as TsApi from "typescript";
+import { rootsOrDefault, selectTypeScriptSourceFiles } from "../sourceRoots.js";
 import type { CheckResult } from "../types.js";
 
 /** Context required to run optional TypeScript type-aware checks. */
@@ -20,6 +21,7 @@ export interface TsTypeAwareContext {
   readonly files: readonly string[];
   /** Injectable TypeScript module for deterministic testing (pass null to simulate absent peer). */
   readonly tsModule?: typeof TsApi | null;
+  readonly sourceRoots?: readonly string[];
 }
 
 /** Single floating-promise finding from TypeScript TypeChecker analysis. */
@@ -38,8 +40,6 @@ interface FileScanState {
   readonly findings: FloatingPromiseFinding[];
 }
 
-const TS_SOURCE_RE = /^src\/.+\.(?:ts|tsx|mts|cts)$/;
-const TEST_OR_DTS_RE = /(?:\.d\.[cm]?ts|\.(?:test|spec)\.[cm]?tsx?)$/;
 const MAX_REPORTED = 6;
 const SUPPRESS_RE = /\/\/\s*floating-promise-ok:/;
 interface CachedSourceEntry {
@@ -68,7 +68,7 @@ export function runTsTypeAwareChecks(ctx: TsTypeAwareContext): CheckResult[] {
     ];
   }
 
-  const targetFiles = selectTargetTsFiles(ctx.files);
+  const targetFiles = selectTypeScriptSourceFiles(ctx.files, rootsOrDefault(ctx.sourceRoots));
   if (targetFiles.length === 0) {
     return [
       {
@@ -113,12 +113,6 @@ function loadOptionalTypescript(): typeof TsApi | null {
     // intentional-fallback: typescript is an optional peer dependency
     return null;
   }
-}
-
-function selectTargetTsFiles(files: readonly string[]): string[] {
-  return files
-    .filter((file) => TS_SOURCE_RE.test(file) && !TEST_OR_DTS_RE.test(file))
-    .sort();
 }
 
 function createTypeCheckProgram(

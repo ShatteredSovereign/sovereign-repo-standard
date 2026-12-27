@@ -20,6 +20,7 @@ export function runSecurityChecks(ctx: CheckContext, config: SecurityConfig): Se
   const result = scanRepoSecurity(ctx.rootDir, ctx.files, {
     maxFileBytes: ctx.maxFileBytes,
     config,
+    ...(ctx.sourceRoots !== undefined ? { sourceRoots: ctx.sourceRoots } : {}),
   });
 
   return {

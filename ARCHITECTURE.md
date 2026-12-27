@@ -15,7 +15,8 @@
 - **`src/checks/guardrails.ts`** — Composition adapter over the public API of the first-party `sovereign-repo-guardrails` package (`scanSecrets`, `findDeadExports`, `auditDependencies`, `readBaseline`/`measureProject`/`compareToBaseline`). It maps guardrails results to `CheckResult` records and holds no rule logic of its own.
 - **`src/audit.ts`** — Top-level orchestrator that loads `sovereign-standard.json`, runs all check suites, evaluates `.sovereign-ratchet.json`, and produces a deterministic `AuditReport`.
 - **`src/config.ts` & `src/fsSafe.ts`** — Safe configuration loading and symlink-contained, byte-bounded repository file traversal.
-- **`src/ratchet.ts`, `src/scaffold.ts`, `src/prGate.ts`, `src/format.ts`** — Baseline ratchet engine, repo scaffolding, fork-safe PR gate workflow generation, and text/JSON/Markdown formatters.
+- **`src/ratchet.ts`, `src/tsErrorScan.ts`, `src/tsErrorRatchet.ts`, `src/scaffold.ts`, `src/prGate.ts`, `src/format.ts`** — Baseline ratchet engine, TypeScript error measurement, optional per-file TS error ratchet, repo scaffolding, fork-safe PR gate workflow generation, and text/JSON/Markdown formatters.
+- **`src/sourceRoots.ts`, `src/scanScope.ts`, `src/checks/configuredInputs.ts`** — POSIX root normalization, explicit multi-root / extension-root resolution, and fail-closed coverage errors for missing or empty configured inputs.
 - **`src/changelogParse.ts`, `src/changelogDelta.ts`, `src/changelogFormat.ts`, `src/changelogLoad.ts`** — Keep a Changelog / GitHub Release parsing, multi-version delta aggregation, What's New formatting, and local CHANGELOG.md reads. Zero network calls.
 - **`src/whatsNewState.ts`, `src/whatsNewCli.ts`, `src/safeLocalPath.ts`** — Local first-launch What's New state (symlink, vault, and secret paths refused) and the dismissible `whats-new` CLI command.
 - **`src/checkUpdateNotes.ts`, `src/cliFlags.ts`** — Offline `check-update` changelog delta and fail-closed CLI flag allowlists.

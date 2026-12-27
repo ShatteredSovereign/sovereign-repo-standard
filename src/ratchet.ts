@@ -11,12 +11,15 @@ import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { readRepoFileBounded, repoFileExists } from "./fsSafe.js";
+import { normalizeTsErrorsByFile } from "./tsErrorRatchet.js";
+import type { TsErrorSnapshot } from "./tsErrorScan.js";
 import type {
   ArchitectureSummary,
   CheckResult,
   RatchetBaseline,
   RatchetDelta,
   RatchetEvaluation,
+  TsErrorRatchetMode,
 } from "./types.js";
 
 /** Default ratchet baseline filename at repository root. */
@@ -30,8 +33,17 @@ export interface RatchetInitResult {
   readonly baseline: RatchetBaseline;
 }
 
+/** Optional TypeScript error fields recorded alongside architecture metrics. */
+export interface RatchetTsErrorOptions {
+  readonly tsErrors?: TsErrorSnapshot;
+  readonly tsErrorMode?: TsErrorRatchetMode;
+}
+
 /** Convert an ArchitectureSummary into a serializable RatchetBaseline. */
-export function buildRatchetBaseline(summary: ArchitectureSummary): RatchetBaseline {
+export function buildRatchetBaseline(
+  summary: ArchitectureSummary,
+  tsOptions: RatchetTsErrorOptions = {},
+): RatchetBaseline {
   return {
     schemaVersion: "1.0.0",
     maxFileLoc: summary.maxFileLoc,
@@ -45,6 +57,7 @@ export function buildRatchetBaseline(summary: ArchitectureSummary): RatchetBasel
     swallowedCatches: summary.swallowedCatches,
     explicitAny: summary.explicitAny,
     minFileCoveragePct: summary.minFileCoveragePct,
+    ...tsErrorBaselineFields(tsOptions),
   };
 }
 
@@ -52,12 +65,12 @@ export function buildRatchetBaseline(summary: ArchitectureSummary): RatchetBasel
 export function writeRatchetBaseline(
   rootDir: string,
   summary: ArchitectureSummary,
-  options: { readonly force?: boolean; readonly dryRun?: boolean } = {},
+  options: { readonly force?: boolean; readonly dryRun?: boolean } & RatchetTsErrorOptions = {},
 ): RatchetInitResult {
   const resolved = path.resolve(rootDir);
   const absPath = path.join(resolved, RATCHET_FILE_NAME);
   const exists = fs.existsSync(absPath);
-  const baseline = buildRatchetBaseline(summary);
+  const baseline = buildRatchetBaseline(summary, options);
   const dryRun = options.dryRun ?? false;
   const force = options.force ?? false;
 
@@ -69,6 +82,12 @@ export function writeRatchetBaseline(
     writeFileAtomic(absPath, JSON.stringify(baseline, null, 2) + "\n");
   }
   return { path: RATCHET_FILE_NAME, action, dryRun, baseline };
+}
+
+/** Read and validate .sovereign-ratchet.json when present. */
+export function readRatchetBaseline(rootDir: string, maxFileBytes: number): RatchetBaseline | null {
+  if (!repoFileExists(rootDir, RATCHET_FILE_NAME)) return null;
+  return parseRatchetFile(rootDir, maxFileBytes);
 }
 
 /** Evaluate current metrics against .sovereign-ratchet.json if present. */
@@ -148,7 +167,7 @@ function buildRatchetCheck(
 }
 
 function computeDeltas(base: RatchetBaseline, curr: RatchetBaseline): RatchetDelta[] {
-  const upperBoundKeys: readonly (keyof Omit<RatchetBaseline, "schemaVersion" | "minFileCoveragePct">)[] = [
+  const upperBoundKeys = [
     "maxFileLoc",
     "maxFunctionLoc",
     "maxParams",
@@ -159,7 +178,7 @@ function computeDeltas(base: RatchetBaseline, curr: RatchetBaseline): RatchetDel
     "circularImports",
     "swallowedCatches",
     "explicitAny",
-  ];
+  ] as const;
   const deltas: RatchetDelta[] = upperBoundKeys.map((key) => ({
     metric: key,
     baseline: base[key],
@@ -206,6 +225,8 @@ function validateBaselineRecord(raw: Record<string, unknown>): RatchetBaseline |
   if (!nums.every(isNonNegativeFinite)) return null;
   const cov = parseCoveragePct(raw);
   if (cov === "invalid") return null;
+  const tsFields = parseTsErrorFields(raw);
+  if (tsFields === "invalid") return null;
   return {
     schemaVersion: "1.0.0",
     maxFileLoc: raw.maxFileLoc as number,
@@ -219,7 +240,52 @@ function validateBaselineRecord(raw: Record<string, unknown>): RatchetBaseline |
     swallowedCatches: raw.swallowedCatches as number,
     explicitAny: raw.explicitAny as number,
     minFileCoveragePct: cov,
+    ...tsFields,
   };
+}
+
+function tsErrorBaselineFields(options: RatchetTsErrorOptions): Partial<RatchetBaseline> {
+  if (options.tsErrors === undefined || !options.tsErrors.available) return {};
+  const mode = options.tsErrorMode ?? "aggregate";
+  if (mode === "per-file") {
+    return {
+      tsErrorCount: options.tsErrors.total,
+      tsErrorMode: "per-file",
+      tsErrorsByFile: options.tsErrors.byFile,
+    };
+  }
+  return { tsErrorCount: options.tsErrors.total, tsErrorMode: "aggregate" };
+}
+
+function parseTsErrorFields(raw: Record<string, unknown>): Partial<RatchetBaseline> | "invalid" {
+  const count = parseOptionalCount(raw.tsErrorCount);
+  if (count === "invalid") return "invalid";
+  const mode = parseTsErrorMode(raw.tsErrorMode);
+  if (mode === "invalid") return "invalid";
+  const byFile = parseOptionalByFile(raw.tsErrorsByFile);
+  if (byFile === "invalid") return "invalid";
+  return {
+    ...(count !== undefined ? { tsErrorCount: count } : {}),
+    ...(mode !== undefined ? { tsErrorMode: mode } : {}),
+    ...(byFile !== undefined ? { tsErrorsByFile: byFile } : {}),
+  };
+}
+
+function parseOptionalCount(value: unknown): number | undefined | "invalid" {
+  if (value === undefined) return undefined;
+  return isNonNegativeFinite(value) ? value : "invalid";
+}
+
+function parseTsErrorMode(value: unknown): TsErrorRatchetMode | undefined | "invalid" {
+  if (value === undefined) return undefined;
+  return value === "aggregate" || value === "per-file" ? value : "invalid";
+}
+
+function parseOptionalByFile(
+  value: unknown,
+): Readonly<Record<string, number>> | undefined | "invalid" {
+  if (value === undefined) return undefined;
+  return normalizeTsErrorsByFile(value) ?? "invalid";
 }
 
 function isNonNegativeFinite(value: unknown): value is number {

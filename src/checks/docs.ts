@@ -15,6 +15,10 @@ export interface CheckContext {
   readonly rootDir: string;
   readonly maxFileBytes: number;
   readonly files: readonly string[];
+  /** Source roots included in architecture, complexity, and TS scans. Defaults to src/. */
+  readonly sourceRoots?: readonly string[];
+  /** tsconfig path used by TypeScript hygiene and error measurement. */
+  readonly tsconfigPath?: string;
 }
 
 /** Run required documentation and issue-template checks. */

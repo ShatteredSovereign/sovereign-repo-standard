@@ -96,6 +96,21 @@ export {
   loadStandardConfig,
   loadThresholds,
 } from "./config.js";
+export { evaluateConfiguredInputs } from "./checks/configuredInputs.js";
+export { resolveScanScope } from "./scanScope.js";
+export type { ResolvedScanScope, ScanScopeOverrides } from "./scanScope.js";
+export {
+  DEFAULT_SOURCE_ROOTS,
+  isProductionSourceFile,
+  isSafeRepoRelPath,
+  normalizeRootList,
+  parseRootFlag,
+  selectProductionSourceFiles,
+  toPosixRelPath,
+} from "./sourceRoots.js";
+export { measureTsErrors } from "./tsErrorScan.js";
+export type { MeasureTsErrorsOptions, TsErrorSnapshot, TsErrorsByFile } from "./tsErrorScan.js";
+export { collectPerFileRegressions, evaluateTsErrorRatchet, normalizeTsErrorsByFile } from "./tsErrorRatchet.js";
 export type { ResolvedStandardConfig } from "./config.js";
 export { hintForUnknownCommand, hintForUnsupportedTargetPath } from "./crossHints.js";
 export { buildFeedbackDraft, ISSUE_TEMPLATES, redactText, REPO_URL } from "./feedback.js";
@@ -113,6 +128,7 @@ export { buildPrGateWorkflow, formatPrGateMarkdown } from "./prGate.js";
 export {
   buildRatchetBaseline,
   evaluateRatchet,
+  readRatchetBaseline,
   RATCHET_FILE_NAME,
   writeRatchetBaseline,
 } from "./ratchet.js";
@@ -154,6 +170,7 @@ export type {
   SecurityScanOptions,
   StandardConfig,
   ThresholdPair,
+  TsErrorRatchetMode,
   UntrustedTextScanResult,
 } from "./types.js";
 export {

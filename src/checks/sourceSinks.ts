@@ -11,12 +11,9 @@ import type { FailureModeHit } from "../analyzer/failOpenScan.js";
 import { findShellInjectionSinks } from "../analyzer/shellInjectionScan.js";
 import { tokenizeTs } from "../analyzer/tokenizer.js";
 import { readRepoFileBounded } from "../fsSafe.js";
+import { rootsOrDefault, selectProductionSourceFiles } from "../sourceRoots.js";
 import type { CheckResult } from "../types.js";
 import type { CheckContext } from "./docs.js";
-
-const SRC_CODE_RE = /^src\/.*\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
-const DTS_RE = /\.d\.[cm]?ts$/;
-const TEST_FILE_RE = /(?:^(?:test|tests|__tests__)\/|\.(?:test|spec)\.[cm]?[jt]sx?$)/;
 const MAX_DISPLAY_HITS = 5;
 
 type LexResult = ReturnType<typeof tokenizeTs>;
@@ -72,7 +69,7 @@ export function runSourceSinkChecks(ctx: CheckContext): CheckResult[] {
 }
 
 function loadSources(ctx: CheckContext): LoadedSources {
-  const files = ctx.files.filter((f) => SRC_CODE_RE.test(f) && !DTS_RE.test(f) && !TEST_FILE_RE.test(f)).sort();
+  const files = selectProductionSourceFiles(ctx.files, rootsOrDefault(ctx.sourceRoots));
   const units: SourceUnit[] = [];
   const unreadable: string[] = [];
   for (const file of files) {

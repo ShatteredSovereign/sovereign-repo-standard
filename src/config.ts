@@ -5,6 +5,7 @@
  */
 
 import { readRepoFileBounded } from "./fsSafe.js";
+import type { ScanScopeOverrides, TsErrorRatchetMode } from "./scanScope.js";
 import type {
   ArchitectureThresholds,
   DesignConfig,
@@ -49,6 +50,7 @@ export interface ResolvedStandardConfig {
   readonly thresholds: ArchitectureThresholds;
   readonly design: DesignConfig;
   readonly security: SecurityConfig;
+  readonly scanScope: ScanScopeOverrides;
 }
 
 /** Config filename checked at the repository root. */
@@ -73,7 +75,7 @@ export function loadStandardConfig(
     mergeSecurityConfig(DEFAULT_SECURITY_CONFIG, fileConfig?.security),
     inlineOverrides?.security,
   );
-  return { thresholds, design, security };
+  return { thresholds, design, security, scanScope: extractScanScope(fileConfig) };
 }
 
 /**
@@ -119,7 +121,56 @@ function buildStandardConfig(parsed: Record<string, unknown>): StandardConfig {
     thresholds: extractThresholdOverrides(rawThresholds),
     ...(design !== undefined ? { design } : {}),
     ...(security !== undefined ? { security } : {}),
+    ...extractScanConfigFields(parsed),
   };
+}
+
+function extractScanConfigFields(parsed: Record<string, unknown>): Partial<StandardConfig> {
+  return {
+    ...optionalListField("roots", parseStringArrayAllowEmpty(parsed.roots)),
+    ...optionalListField("extensionRoots", parseStringArrayAllowEmpty(parsed.extensionRoots)),
+    ...optionalListField("tsconfigs", parseStringArrayAllowEmpty(parsed.tsconfigs)),
+    ...optionalListField("inputs", parseStringArrayAllowEmpty(parsed.inputs)),
+    ...optionalTsconfigField(parsed.tsconfig),
+    ...optionalRatchetField(parsed.ratchet),
+  };
+}
+
+function optionalListField(
+  key: "roots" | "extensionRoots" | "tsconfigs" | "inputs",
+  value: readonly string[] | undefined,
+): Partial<StandardConfig> {
+  return value !== undefined ? { [key]: value } : {};
+}
+
+function optionalTsconfigField(value: unknown): Partial<StandardConfig> {
+  return typeof value === "string" && value.length > 0 ? { tsconfig: value } : {};
+}
+
+function optionalRatchetField(value: unknown): Partial<StandardConfig> {
+  if (!isRecord(value)) return {};
+  const ratchet = extractRatchetOverrides(value);
+  return ratchet !== undefined ? { ratchet } : {};
+}
+
+function extractScanScope(fileConfig: StandardConfig | undefined): ScanScopeOverrides {
+  if (fileConfig === undefined) return {};
+  return {
+    ...(fileConfig.roots !== undefined ? { roots: fileConfig.roots } : {}),
+    ...(fileConfig.extensionRoots !== undefined ? { extensionRoots: fileConfig.extensionRoots } : {}),
+    ...(fileConfig.tsconfig !== undefined ? { tsconfig: fileConfig.tsconfig } : {}),
+    ...(fileConfig.tsconfigs !== undefined ? { tsconfigs: fileConfig.tsconfigs } : {}),
+    ...(fileConfig.inputs !== undefined ? { inputs: fileConfig.inputs } : {}),
+    ...(fileConfig.ratchet?.tsErrors !== undefined ? { tsErrorMode: fileConfig.ratchet.tsErrors } : {}),
+  };
+}
+
+function extractRatchetOverrides(
+  raw: Record<string, unknown>,
+): { readonly tsErrors?: TsErrorRatchetMode } | undefined {
+  const mode = raw.tsErrors;
+  if (mode === "aggregate" || mode === "per-file") return { tsErrors: mode };
+  return undefined;
 }
 
 function extractThresholdOverrides(raw: Record<string, unknown>): Partial<ArchitectureThresholds> {
@@ -238,6 +289,11 @@ function parseStringArray(value: unknown): readonly string[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const valid = value.filter((item): item is string => typeof item === "string" && item.length > 0);
   return valid;
+}
+
+function parseStringArrayAllowEmpty(value: unknown): readonly string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.filter((item): item is string => typeof item === "string");
 }
 
 function parsePositiveNumber(value: unknown): number | undefined {

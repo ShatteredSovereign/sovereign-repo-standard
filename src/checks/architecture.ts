@@ -11,6 +11,7 @@ import type { TsconfigPathConfig } from "../analyzer/tsconfigPaths.js";
 import { analyzeTsFile } from "../analyzer/tsMetrics.js";
 import type { AnalyzedFile } from "../analyzer/tsMetrics.js";
 import { readRepoFileBounded } from "../fsSafe.js";
+import { rootsOrDefault, selectProductionSourceFiles } from "../sourceRoots.js";
 import type {
   ArchitectureSummary,
   ArchitectureThresholds,
@@ -32,9 +33,6 @@ export interface ArchitectureCheckOutput {
   readonly accounting: StageScanAccounting;
 }
 
-const SRC_CODE_RE = /^src\/.*\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
-const DTS_RE = /\.d\.[cm]?ts$/;
-const TEST_FILE_RE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const CLI_FILE_RE = /(?:^|\/)(?:cli|bin)\.[cm]?[jt]sx?$/;
 
 /** Analyze src/ files and emit all deterministic architecture & complexity checks. */
@@ -42,7 +40,7 @@ export function runArchitectureChecks(
   ctx: CheckContext,
   thresholds: ArchitectureThresholds,
 ): ArchitectureCheckOutput {
-  const srcFiles = ctx.files.filter((f) => SRC_CODE_RE.test(f) && !DTS_RE.test(f) && !TEST_FILE_RE.test(f)).sort();
+  const srcFiles = selectProductionSourceFiles(ctx.files, rootsOrDefault(ctx.sourceRoots));
   if (srcFiles.length === 0) {
     return {
       checks: buildSkippedChecks(),

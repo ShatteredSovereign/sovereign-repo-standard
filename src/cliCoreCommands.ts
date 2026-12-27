@@ -9,6 +9,7 @@ import { auditRepo } from "./audit.js";
 import { PUBLIC_REPO_CHECKLIST } from "./checklist.js";
 import { renderUsage, showInteractiveFooter, type CliIo } from "./cliIo.js";
 import { parseCliArgs } from "./cliFlags.js";
+import { parseRootFlag } from "./sourceRoots.js";
 import { hintForUnsupportedTargetPath } from "./crossHints.js";
 import { buildFeedbackDraft, REPO_URL } from "./feedback.js";
 import { formatReport, writeSarifFileAtomic } from "./format.js";
@@ -16,10 +17,11 @@ import type { ReportFormat } from "./format.js";
 import { scaffoldRepo } from "./scaffold.js";
 import type { FeedbackType } from "./types.js";
 
-const AUDIT_VALUES = new Set(["--format", "--repo", "--sarif", "--base"]);
+const AUDIT_VALUES = new Set(["--format", "--repo", "--sarif", "--base", "--roots", "--extension-roots", "--tsconfig", "--input"]);
 const AUDIT_FLAGS = new Set([
   "--json", "--format", "--sarif", "--base", "--offline", "--strict", "--fix", "--dry-run",
-  "--github", "--repo", "--staged", "--no-guardrails", "--help", "-h",
+  "--github", "--repo", "--staged", "--no-guardrails", "--roots", "--extension-roots", "--tsconfig",
+  "--input", "--per-file-ts-errors", "--help", "-h",
 ]);
 const INIT_VALUES = new Set(["--owner", "--name", "--author"]);
 const INIT_FLAGS = new Set([
@@ -80,17 +82,40 @@ async function executeAudit(inp: AuditExecInput): Promise<number> {
 
 function buildAuditOptions(inp: AuditExecInput): Parameters<typeof auditRepo>[1] {
   const { flags, values } = inp.parsed;
-  const repoSlug = values.get("--repo");
-  const baseRef = values.get("--base");
   return {
     strict: flags.has("--strict"),
     offline: flags.has("--offline"),
     github: flags.has("--github"),
     toolVersion: inp.version,
     guardrails: { disabled: flags.has("--no-guardrails"), staged: flags.has("--staged") },
-    ...(repoSlug !== undefined ? { repoSlug } : {}),
-    ...(baseRef !== undefined ? { baseRef } : {}),
+    ...optionalValue("repoSlug", values.get("--repo")),
+    ...optionalValue("baseRef", values.get("--base")),
+    ...cliScanScopeOptions(values, flags),
     ...(inp.io.ghRunner !== undefined ? { ghRunner: inp.io.ghRunner } : {}),
+  };
+}
+
+function optionalValue<K extends string>(
+  key: K,
+  value: string | undefined,
+): Partial<Record<K, string>> {
+  return value !== undefined ? ({ [key]: value } as Partial<Record<K, string>>) : {};
+}
+
+function cliScanScopeOptions(
+  values: Map<string, string>,
+  flags: Set<string>,
+): Parameters<typeof auditRepo>[1] {
+  const roots = values.get("--roots");
+  const extensionRoots = values.get("--extension-roots");
+  const tsconfig = values.get("--tsconfig");
+  const input = values.get("--input");
+  return {
+    ...(roots !== undefined ? { roots: parseRootFlag(roots) } : {}),
+    ...(extensionRoots !== undefined ? { extensionRoots: parseRootFlag(extensionRoots) } : {}),
+    ...(tsconfig !== undefined ? { tsconfig } : {}),
+    ...(input !== undefined ? { inputs: parseRootFlag(input) } : {}),
+    ...(flags.has("--per-file-ts-errors") ? { tsErrorMode: "per-file" as const } : {}),
   };
 }
 

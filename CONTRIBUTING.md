@@ -33,6 +33,8 @@ npm run smoke
 | `src/whatsNewState.ts` | Local first-launch What's New state helper (no network; symlink, vault, and secret paths refused). |
 | `src/safeLocalPath.ts` | Fail-closed path guard for changelog and What's New files. |
 | `src/cliFlags.ts` | Fail-closed CLI flag allowlists; unknown flags exit `2`. |
+| `src/sourceRoots.ts` | POSIX source-root normalization and production-file selection. |
+| `src/tsErrorRatchet.ts` | Aggregate and optional per-file TypeScript error ratchet. |
 | `src/cli.ts`, `src/bin.ts` | Argument parsing, command dispatch, and executable entry point. |
 
 ## Standards
