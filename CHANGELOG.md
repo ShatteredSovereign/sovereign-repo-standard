@@ -33,6 +33,10 @@ The format is based on Keep a Changelog, and this project adheres to Semantic Ve
 - Keep `CHANGELOG.md` in Keep a Changelog form with `Features`, `Bug fixes`, and `Tax-law updates` / `Standards` sections.
 - User-facing copy describes AI integrations as BYOK, with optional enterprise consultation at `inquiries@infinitesystems.org`, and names Grok Build when a cloud build environment is mentioned.
 
+## [0.8.0] - 2026-12-27
+
+- Clean Alpha release. Includes the PC-96 repo-standard fixes: optional per-file TypeScript error ratchet, explicit source and extension roots, fail-closed coverage errors for missing configured inputs, and a stable 16-concurrent-audits stress test.
+
 ## [0.7.0] - 2026-12-24
 
 - Added SARIF 2.1.0 output (#22): `audit --format sarif` and `--sarif <path>` emit GitHub Code Scanning SARIF with rule metadata, severity levels, repo-relative POSIX URIs, and line numbers, written atomically via temp file and rename (`FM-006`).
