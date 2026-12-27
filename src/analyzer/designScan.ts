@@ -7,6 +7,7 @@
  * @packageDocumentation
  */
 
+import { DEFAULT_SOURCE_ROOTS, isRootIndexFile } from "../sourceRoots.js";
 import type { FileMetricSummary } from "../types.js";
 import { findPassthroughWrappers, skipBalanced } from "./passthroughScan.js";
 import type { PassthroughWrapper } from "./passthroughScan.js";
@@ -38,7 +39,6 @@ export interface DesignFileSummary {
 const BARREL_FILE_RE = /(?:^|\/)index\.[cm]?[jt]sx?$/;
 const TYPES_FILE_RE = /(?:^|\/)types\.[cm]?ts$/;
 const ENTRYPOINT_FILE_RE = /(?:^|\/)(?:bin|index|types)\.[cm]?[jt]sx?$/;
-const ROOT_INDEX_RE = /^src\/index\.[cm]?[jt]sx?$/;
 const INTERNAL_TARGET_RE = /(?:^|\/)(?:internal|_[^/]+)/;
 const RUNTIME_DECL_KEYWORDS = new Set(["function", "class", "const", "let", "var", "enum"]);
 
@@ -47,13 +47,14 @@ export function analyzeDesignFile(
   file: string,
   tokens: readonly Token[],
   summary: FileMetricSummary,
+  sourceRoots: readonly string[] = DEFAULT_SOURCE_ROOTS,
 ): DesignFileSummary {
   const isBarrel = BARREL_FILE_RE.test(file) || isPureReexportFile(tokens);
   const isTypeOnly = TYPES_FILE_RE.test(file) || isTypeOnlyTokens(tokens);
   const isEntrypoint = ENTRYPOINT_FILE_RE.test(file);
   const exportsInfo = countExportedRuntimeSurface(tokens, summary);
   const passthroughWrappers = isBarrel || isTypeOnly ? [] : findPassthroughWrappers(file, tokens);
-  const apiLeakageIssues = findApiLeakage(file, tokens);
+  const apiLeakageIssues = findApiLeakage(file, tokens, sourceRoots);
 
   return {
     file,
@@ -125,9 +126,13 @@ function classifyExportAt(tokens: readonly Token[], idx: number): "function" | "
   return RUNTIME_DECL_KEYWORDS.has(next.value) ? "value" : "none";
 }
 
-function findApiLeakage(file: string, tokens: readonly Token[]): ApiLeakageIssue[] {
+function findApiLeakage(
+  file: string,
+  tokens: readonly Token[],
+  sourceRoots: readonly string[],
+): ApiLeakageIssue[] {
   const issues: ApiLeakageIssue[] = [];
-  if (ROOT_INDEX_RE.test(file)) collectBarrelLeakage(file, tokens, issues);
+  if (isRootIndexFile(file, sourceRoots)) collectBarrelLeakage(file, tokens, issues);
   collectUntypedOptionBags(file, tokens, issues);
   return issues;
 }

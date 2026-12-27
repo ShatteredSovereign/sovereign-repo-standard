@@ -61,6 +61,14 @@ sovereign-repo-standard audit . --strict --sarif results.sarif
 sovereign-repo-standard audit . --base origin/main --strict
 sovereign-repo-standard pr-gate . --base origin/main --strict --sarif pr-gate.sarif
 
+# Multi-root / extension packages: include every source root in scanning and the PR gate
+sovereign-repo-standard audit . --roots src --extension-roots extensions/demo/src,packages/foo/src --strict
+sovereign-repo-standard pr-gate . --extension-roots extensions/demo/src --strict
+
+# Optional per-file TypeScript error baseline (zero-hide ratchet)
+sovereign-repo-standard ratchet init . --per-file
+sovereign-repo-standard audit . --per-file-ts-errors --strict
+
 # Strictly zero-network local audit (skips guardrails.npm-audit)
 sovereign-repo-standard audit . --offline --strict
 
@@ -68,8 +76,9 @@ sovereign-repo-standard audit . --offline --strict
 sovereign-repo-standard audit . --staged
 sovereign-repo-standard audit . --no-guardrails
 
-# Lock current architecture & complexity metrics into .sovereign-ratchet.json
+# Lock current architecture, complexity, and TypeScript error metrics into .sovereign-ratchet.json
 sovereign-repo-standard ratchet init .
+sovereign-repo-standard ratchet init . --per-file
 
 # Scaffold missing standard files plus a fork-safe read-only PR-gate workflow
 sovereign-repo-standard init . --owner YourOrg --pr-gate
@@ -158,9 +167,9 @@ if (!report.passed) {
   - `guardrails.ratchet` (**fail** when a smell count rises above `.guardrails-baseline.json`, or when that file is malformed; **skip** when there is no baseline).
   - `--no-guardrails` skips all four checks (reported as `skip`); `--offline` skips only `guardrails.npm-audit` for a strictly zero-network local audit. `auditRepo(dir, { offline, baseRef, guardrails: { disabled, staged, offline, auditRunner } })` exposes these options to library callers.
 
-- **Verification & Ratchet**: `test:coverage` script, per-file line coverage floor when coverage JSON is present (warn < 70%, fail < 50%), red-team/hostile-input tests, reproducible `scripts/benchmark.*` + `docs/BENCHMARK.md` evidence, live `smoke` play-test script, `.sovereign-ratchet.json` no-regression checks, and deterministic institutional failure-mode gates documented in the [Failure-Mode Registry](docs/FAILURE_MODES.md). Across the 31 registry entries (`FM-001`–`FM-031`), **8 are enforced by shipped automated checks** (`FM-001`–`FM-005`, `FM-012`, `FM-014`, `FM-015`), **2 are partially automated / static-signal checks** (`FM-010`, `FM-019`), **12 are marked Candidate** (not yet automated), and **9 are hostile-reviewer / architecture gates**.
+- **Verification & Ratchet**: `test:coverage` script, per-file line coverage floor when coverage JSON is present (warn < 70%, fail < 50%), red-team/hostile-input tests, reproducible `scripts/benchmark.*` + `docs/BENCHMARK.md` evidence, live `smoke` play-test script, `.sovereign-ratchet.json` no-regression checks, optional aggregate or per-file TypeScript error baselines (`ratchet.ts-errors`), fail-closed coverage of explicitly configured roots/tsconfig/inputs (`verification.configured-inputs`), and deterministic institutional failure-mode gates documented in the [Failure-Mode Registry](docs/FAILURE_MODES.md). Across the 31 registry entries (`FM-001`–`FM-031`), **8 are enforced by shipped automated checks** (`FM-001`–`FM-005`, `FM-012`, `FM-014`, `FM-015`), **2 are partially automated / static-signal checks** (`FM-010`, `FM-019`), **12 are marked Candidate** (not yet automated), and **9 are hostile-reviewer / architecture gates**.
 - **Source sink checks (`security.shell-injection`, `security.prototype-pollution`)**: `security.shell-injection` (`FM-010`) flags `child_process` `exec`/`execSync` calls whose command is not a static string literal or no-substitution template literal, and `spawn`/`spawnSync`/`execFile`/`execFileSync`/`fork` calls with `shell` set to anything other than `false`; annotate a reviewed exception with `// shell-injection-ok: <reason>`. `security.prototype-pollution` (`FM-014`) flags direct `Object.prototype`/`__proto__` mutation and unguarded dynamic property writes keyed by `for...in`, `Object.keys`/`Object.entries`/`Object.getOwnPropertyNames`/`Reflect.ownKeys` iteration, or recursive merge/deep-set parameters; annotate a reviewed exception with `// prototype-pollution-ok: <reason>`. Both scan `src/` (excluding tests and declaration files) and fail closed on unreadable or truncated source files.
-- **Type-aware & Packaging Checks (74 checks total)**:
+- **Type-aware & Packaging Checks (76 checks total)**:
   - `types.floating-promises`: uses the optional `typescript` peer dependency's `TypeChecker` to flag unhandled floating promises (async calls and Thenables discarded as bare statements; annotate intentional fire-and-forget with `void` or `// floating-promise-ok: <reason>`). Gracefully skips when `typescript` is not installed.
   - `tsconfig.json` `paths` alias resolution: resolves aliased local imports (such as `@/*`) in circular-import, module-coupling, and layer-boundary analysis.
   - `package.exports-targets`: deterministic `publint`/`attw`-style verification of `package.json` `exports`, `main`, `types`, `bin`, and `files`. It catches broken built targets, missing `.d.ts` declarations, `"types"` ordered after runtime conditions, targets omitted from `"files"`, and ESM/CJS condition mismatches.
@@ -222,9 +231,35 @@ if (!result.safe) {
     "cloneWindowTokens": 200,
     "maxRuntimeDependencies": 10,
     "enforceCoreIoBoundary": true
-  }
+  },
+  "roots": ["src"],
+  "extensionRoots": ["extensions/demo/src", "packages/foo/src"],
+  "tsconfig": "tsconfig.json",
+  "inputs": ["ARCHITECTURE.md"],
+  "ratchet": { "tsErrors": "per-file" }
 }
 ```
+
+`roots`, `extensionRoots`, `tsconfig`, `inputs`, and `ratchet.tsErrors` are optional. When they are omitted, scanning stays rooted at `src/` and existing aggregate ratchets keep working. Paths are stored and compared as POSIX relative paths so Windows, macOS, and Linux agree.
+
+#### Incremental adoption
+
+Existing repositories can adopt these gates one step at a time:
+
+1. Keep the current pin and config. Default `src/` scanning and architecture ratchets are unchanged.
+2. Run `ratchet init` to record an aggregate TypeScript error count alongside architecture metrics. Legacy `.sovereign-ratchet.json` files without `tsErrorCount` skip `ratchet.ts-errors`. Ordinary audits measure TypeScript errors only after that baseline exists, so existing pins keep their previous audit cost.
+3. Opt in to the zero-hide per-file baseline with `ratchet init --per-file` or `"ratchet": { "tsErrors": "per-file" }`. Each file may only stay equal or decrease; a new file starts at `0`.
+4. List every package or extension directory in `extensionRoots` / `--extension-roots` so complexity, TypeScript, and PR-gate coverage include those trees. A missing or empty configured root fails `verification.configured-inputs` instead of reporting a false green.
+
+#### Per-file TypeScript error baseline
+
+Aggregate mode compares only the total error count. Per-file mode stores:
+
+```json
+{ "src/a.ts": 1, "src/b.ts": 0 }
+```
+
+If File A drops from 1 error to 0 and File B rises from 0 to 1, the aggregate total stays `1 === 1` and aggregate mode still passes. Per-file mode fails and names `src/b.ts` with the baseline and current counts. Re-run `ratchet init --force --per-file` to tighten the baseline after files improve.
 
 ## Benchmarks & Stress Results
 

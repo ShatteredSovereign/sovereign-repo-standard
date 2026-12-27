@@ -99,7 +99,7 @@ function evaluateCoverageSummary(
 ): { check: CheckResult; minPct: number | null } {
   const parsed = readJsonRecord(ctx, relPath);
   if (parsed === null) return invalidCoverageResult(relPath);
-  const entries = extractSummaryPercents(parsed, ctx.rootDir);
+  const entries = extractSummaryPercents(parsed, ctx);
   return formatCoverageFloorCheck(entries, relPath, floor);
 }
 
@@ -110,20 +110,20 @@ function evaluateCoverageFinal(
 ): { check: CheckResult; minPct: number | null } {
   const parsed = readJsonRecord(ctx, relPath);
   if (parsed === null) return invalidCoverageResult(relPath);
-  const entries = extractFinalPercents(parsed, ctx.rootDir);
+  const entries = extractFinalPercents(parsed, ctx);
   return formatCoverageFloorCheck(entries, relPath, floor);
 }
 
 function extractSummaryPercents(
   parsed: Record<string, unknown>,
-  rootDir: string,
+  ctx: CheckContext,
 ): { file: string; pct: number }[] {
   const entries: { file: string; pct: number }[] = [];
   for (const [key, val] of Object.entries(parsed)) {
     if (key === "total" || !isRecord(val) || !isRecord(val.lines)) continue;
     const pct = val.lines.pct;
     if (typeof pct !== "number" || !Number.isFinite(pct)) continue;
-    const rel = toRepoSrcPath(key, rootDir);
+    const rel = toRepoSrcPath(key, ctx);
     if (rel !== null) entries.push({ file: rel, pct });
   }
   return entries;
@@ -131,12 +131,12 @@ function extractSummaryPercents(
 
 function extractFinalPercents(
   parsed: Record<string, unknown>,
-  rootDir: string,
+  ctx: CheckContext,
 ): { file: string; pct: number }[] {
   const entries: { file: string; pct: number }[] = [];
   for (const [key, val] of Object.entries(parsed)) {
     if (!isRecord(val) || !isRecord(val.s)) continue;
-    const rel = toRepoSrcPath(key, rootDir);
+    const rel = toRepoSrcPath(key, ctx);
     if (rel === null) continue;
     const counts = Object.values(val.s).filter((n): n is number => typeof n === "number");
     if (counts.length === 0) continue;
@@ -292,13 +292,14 @@ function invalidCoverageResult(relPath: string): { check: CheckResult; minPct: n
   };
 }
 
-function toRepoSrcPath(rawKey: string, rootDir: string): string | null {
+function toRepoSrcPath(rawKey: string, ctx: CheckContext): string | null {
   const normalized = rawKey.replace(/\\/g, "/");
-  const normRoot = rootDir.replace(/\\/g, "/").replace(/\/$/, "");
+  const normRoot = ctx.rootDir.replace(/\\/g, "/").replace(/\/$/, "");
   const rel = normalized.startsWith(normRoot + "/")
     ? normalized.slice(normRoot.length + 1)
     : path.posix.normalize(normalized);
-  return rel.startsWith("src/") ? rel : null;
+  const roots = ctx.sourceRoots ?? ["src"];
+  return roots.some((root) => rel === root || rel.startsWith(`${root}/`)) ? rel : null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

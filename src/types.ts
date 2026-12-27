@@ -80,11 +80,22 @@ export interface SecurityConfig {
   readonly promptInjectionThreshold: number;
 }
 
+/** TypeScript error ratchet comparison mode. */
+export type TsErrorRatchetMode = "aggregate" | "per-file";
+
 /** Partial override shape accepted in sovereign-standard.json. */
 export interface StandardConfig {
   readonly thresholds?: Partial<ArchitectureThresholds>;
   readonly design?: Partial<DesignConfig>;
   readonly security?: Partial<SecurityConfig>;
+  readonly roots?: readonly string[];
+  readonly extensionRoots?: readonly string[];
+  readonly tsconfig?: string;
+  readonly tsconfigs?: readonly string[];
+  readonly inputs?: readonly string[];
+  readonly ratchet?: {
+    readonly tsErrors?: TsErrorRatchetMode;
+  };
 }
 
 /** Measured structural and complexity metrics for a single function. */
@@ -175,6 +186,7 @@ export interface UntrustedTextScanResult {
 export interface SecurityScanOptions {
   readonly maxFileBytes?: number;
   readonly config?: Partial<SecurityConfig>;
+  readonly sourceRoots?: readonly string[];
 }
 
 /** Structured result returned by scanRepoSecurity. */
@@ -246,6 +258,9 @@ export interface RatchetBaseline {
   readonly swallowedCatches: number;
   readonly explicitAny: number;
   readonly minFileCoveragePct: number | null;
+  readonly tsErrorCount?: number;
+  readonly tsErrorMode?: TsErrorRatchetMode;
+  readonly tsErrorsByFile?: Readonly<Record<string, number>>;
 }
 
 /** Single metric comparison against a ratchet baseline. */
@@ -285,6 +300,11 @@ export interface AuditReport {
   readonly metrics?: ArchitectureSummary;
   readonly ratchet?: RatchetEvaluation;
   readonly scanAccounting?: ScanAccounting;
+  readonly tsErrors?: {
+    readonly available: boolean;
+    readonly total: number;
+    readonly byFile: Readonly<Record<string, number>>;
+  };
   readonly baseRef?: string;
   readonly changedFiles?: readonly string[];
 }
@@ -321,57 +341,22 @@ export interface AuditOptions {
   readonly thresholds?: Partial<ArchitectureThresholds>;
   readonly design?: Partial<DesignConfig>;
   readonly security?: Partial<SecurityConfig>;
+  readonly roots?: readonly string[];
+  readonly extensionRoots?: readonly string[];
+  readonly tsconfig?: string;
+  readonly tsconfigs?: readonly string[];
+  readonly inputs?: readonly string[];
+  readonly tsErrorMode?: TsErrorRatchetMode;
+  /** Force TypeScript error measurement even when no TS error baseline is present. */
+  readonly measureTsErrors?: boolean;
 }
 
-/** Single file action taken (or planned) by scaffoldRepo. */
-export interface ScaffoldFileAction {
-  readonly path: string;
-  readonly action: "created" | "overwritten" | "skipped";
-  readonly reason?: string;
-}
-
-/** Result returned by scaffoldRepo. */
-export interface ScaffoldResult {
-  readonly dryRun: boolean;
-  readonly actions: readonly ScaffoldFileAction[];
-}
-
-/** Options controlling scaffoldRepo / init / audit --fix. */
-export interface ScaffoldOptions {
-  readonly owner?: string;
-  readonly name?: string;
-  readonly author?: string;
-  readonly force?: boolean;
-  readonly dryRun?: boolean;
-  readonly prGate?: boolean;
-}
-
-/** Result of a manual check-update query. */
-export interface CheckUpdateResult {
-  readonly packageName: string;
-  readonly currentVersion: string;
-  readonly latestVersion: string | null;
-  readonly updateAvailable: boolean;
-  readonly registryUrl: string;
-  readonly error?: string;
-}
-
-/** Feedback issue type matching .github/ISSUE_TEMPLATE/*.yml. */
-export type FeedbackType = "bug" | "feature";
-
-/** Structured feedback payload after secret/path redaction. */
-export interface FeedbackDraft {
-  readonly type: FeedbackType;
-  readonly template: string;
-  readonly title: string;
-  readonly url: string;
-  readonly redactedCount: number;
-}
-
-/** Checklist item in the Sovereign Public-Repo Launch Standard. */
-export interface ChecklistItem {
-  readonly id: string;
-  readonly stage: "engineering" | "security" | "cli" | "release" | "launch";
-  readonly title: string;
-  readonly requirement: string;
-}
+export type {
+  CheckUpdateResult,
+  ChecklistItem,
+  FeedbackDraft,
+  FeedbackType,
+  ScaffoldFileAction,
+  ScaffoldOptions,
+  ScaffoldResult,
+} from "./typesPublic.js";

@@ -12,11 +12,10 @@ import type { FailureModeHit } from "../analyzer/failOpenScan.js";
 import { findUnsafeGitLsFiles } from "../analyzer/gitScopeScan.js";
 import { tokenizeTs } from "../analyzer/tokenizer.js";
 import { readRepoFileBounded } from "../fsSafe.js";
+import { rootsOrDefault, selectProductionSourceFiles } from "../sourceRoots.js";
 import type { CheckCategory, CheckResult } from "../types.js";
 import type { CheckContext } from "./docs.js";
 
-const SRC_CODE_RE = /^src\/.*\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
-const DTS_RE = /\.d\.[cm]?ts$/;
 const TEST_FILE_RE = /(?:^(?:test|tests|__tests__)\/|\.(?:test|spec)\.[cm]?[jt]sx?$)/;
 const MAX_FAULT_TEST_FILES = 60;
 const MAX_TEST_SCAN_BYTES = 131_072;
@@ -80,9 +79,7 @@ export function runFailureModeChecks(ctx: CheckContext): CheckResult[] {
 }
 
 function loadSourceUnits(ctx: CheckContext): ParsedSourceUnit[] {
-  const srcFiles = ctx.files
-    .filter((f) => SRC_CODE_RE.test(f) && !DTS_RE.test(f) && !TEST_FILE_RE.test(f))
-    .sort();
+  const srcFiles = selectProductionSourceFiles(ctx.files, rootsOrDefault(ctx.sourceRoots));
   const units: ParsedSourceUnit[] = [];
   for (const file of srcFiles) {
     const readRes = readRepoFileBounded(ctx.rootDir, file, ctx.maxFileBytes);

@@ -25,6 +25,13 @@ import {
   runVerificationChecks,
   runWorkflowChecks,
 } from "./checks/index.js";
+import {
+  buildScopedCheckContext,
+  evaluateScanAndTsRatchet,
+  measureAuditTsErrors,
+  resolveAuditScanScope,
+} from "./auditScan.js";
+import type { TsErrorSnapshot } from "./auditScan.js";
 import { loadStandardConfig } from "./config.js";
 import { DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_SCAN_FILES, listRepoFilesSafe } from "./fsSafe.js";
 import { listChangedFilesSinceBase } from "./gitDiff.js";
@@ -82,6 +89,11 @@ export async function auditRepo(
     metrics: local.metrics,
     ...(local.ratchet !== undefined ? { ratchet: local.ratchet } : {}),
     scanAccounting: local.scanAccounting,
+    tsErrors: {
+      available: local.tsErrors.available,
+      total: local.tsErrors.total,
+      byFile: local.tsErrors.byFile,
+    },
     ...(local.baseRef !== undefined ? { baseRef: local.baseRef, changedFiles: local.changedFiles } : {}),
   };
 }
@@ -95,6 +107,7 @@ function runLocalAuditChecks(
   readonly metrics: ArchitectureSummary;
   readonly ratchet: ReturnType<typeof evaluateRatchet>["evaluation"];
   readonly scanAccounting: ScanAccounting;
+  readonly tsErrors: TsErrorSnapshot;
   readonly targetName: string;
   readonly repository: unknown;
   readonly baseRef?: string;
@@ -102,9 +115,10 @@ function runLocalAuditChecks(
 } {
   const listing = listRepoFilesSafe(resolvedRoot, ".", { maxFiles: opts.maxScanFiles });
   const diffScope = resolveDiffScope(resolvedRoot, listing.files, options);
-  const ctx = { rootDir: resolvedRoot, maxFileBytes: opts.maxFileBytes, files: listing.files };
-  const fileCtx = { rootDir: resolvedRoot, maxFileBytes: opts.maxFileBytes, files: diffScope.scopedFiles };
   const config = loadStandardConfig(resolvedRoot, opts.maxFileBytes, pickConfigOverrides(options));
+  const scope = resolveAuditScanScope(config.scanScope, options);
+  const ctx = buildScopedCheckContext(resolvedRoot, opts.maxFileBytes, listing.files, scope);
+  const fileCtx = buildScopedCheckContext(resolvedRoot, opts.maxFileBytes, diffScope.scopedFiles, scope);
 
   const pkgOut = runPackageJsonChecks(ctx);
   const archOut = runArchitectureChecks(fileCtx, config.thresholds);
@@ -121,9 +135,24 @@ function runLocalAuditChecks(
   });
   const metrics: ArchitectureSummary = { ...archOut.summary, minFileCoveragePct: verifyOut.minFileCoveragePct };
   const ratchetOut = evaluateRatchet(resolvedRoot, opts.maxFileBytes, metrics);
+  const tsErrors = measureAuditTsErrors({
+    rootDir: resolvedRoot,
+    files: listing.files,
+    scope,
+    options,
+    maxFileBytes: opts.maxFileBytes,
+  });
+  const scanAndTs = evaluateScanAndTsRatchet({
+    rootDir: resolvedRoot,
+    files: listing.files,
+    scope,
+    maxFileBytes: opts.maxFileBytes,
+    tsErrors,
+  });
   const tsChecks = runTsTypeAwareChecks({
     rootDir: resolvedRoot,
     files: fileCtx.files,
+    sourceRoots: scope.sourceRoots,
     ...(options.tsModule !== undefined ? { tsModule: options.tsModule as never } : {}),
   });
 
@@ -131,13 +160,15 @@ function runLocalAuditChecks(
     ...runDocsChecks(ctx), ...pkgOut.checks, ...runWorkflowChecks(ctx), ...runCliAndReproChecks(ctx, pkgOut.pkg),
     ...archOut.checks, ...runDesignChecks(fileCtx, archOut.analyzed, config.design), ...runHygieneChecks(fileCtx, pkgOut.pkg, archOut.files),
     ...secOut.checks, ...runQualityWaveChecks(fileCtx), ...tsChecks, ...guardrailsOut.checks,
-    ...runFailureModeChecks(fileCtx), ...runSourceSinkChecks(fileCtx), evaluateScanCompleteness(scanAccounting), ...verifyOut.checks, ratchetOut.check,
+    ...runFailureModeChecks(fileCtx), ...runSourceSinkChecks(fileCtx), evaluateScanCompleteness(scanAccounting),
+    ...scanAndTs, ...verifyOut.checks, ratchetOut.check,
   ];
   return {
     checks,
     metrics,
     ratchet: ratchetOut.evaluation,
     scanAccounting,
+    tsErrors,
     targetName: pkgOut.pkg?.name ?? path.basename(resolvedRoot),
     repository: pkgOut.pkg?.repository,
     ...(diffScope.baseRef !== undefined ? { baseRef: diffScope.baseRef, changedFiles: diffScope.changedFiles } : {}),

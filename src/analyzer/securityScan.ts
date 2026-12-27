@@ -10,6 +10,7 @@
 
 import { DEFAULT_SECURITY_CONFIG } from "../config.js";
 import { DEFAULT_MAX_FILE_BYTES, readRepoFileBounded } from "../fsSafe.js";
+import { isProductionSourceFile, rootsOrDefault } from "../sourceRoots.js";
 import type {
   RepoSecurityScanResult,
   ScanUntrustedTextOptions,
@@ -38,7 +39,6 @@ export interface InvisibleUnicodeResult {
 
 const SUSPICIOUS_UNICODE_RE = /[\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]|[\u{E0000}-\u{E007F}]/u;
 const TEXT_SCAN_EXT_RE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|md|yml|yaml|json|txt|html)$/i;
-const SRC_CODE_RE = /^src\/.*\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 const TEST_CODE_RE = /^(?:test|tests|__tests__)\/.*\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$|\.(?:test|spec)\.[cm]?[jt]sx?$/;
 
 /**
@@ -111,6 +111,7 @@ export function scanRepoSecurity(
   const ignored = new Set(cfg.ignorePaths);
   const buckets: SecurityBuckets = {
     ignoredPi: new Set(cfg.ignorePromptInjectionPaths),
+    sourceRoots: rootsOrDefault(options.sourceRoots),
     invisibleUnicodeFindings: [],
     promptInjectionFindings: [],
     sabotageFindings: [],
@@ -153,6 +154,7 @@ export function scanRepoSecurity(
 
 interface SecurityBuckets {
   readonly ignoredPi: ReadonlySet<string>;
+  readonly sourceRoots: readonly string[];
   readonly invisibleUnicodeFindings: SecurityFinding[];
   readonly promptInjectionFindings: SecurityFinding[];
   readonly sabotageFindings: SecurityFinding[];
@@ -172,7 +174,7 @@ function collectFileSecurityFindings(
     for (const f of pi.findings) buckets.promptInjectionFindings.push({ ...f, file });
   }
 
-  const isSrc = SRC_CODE_RE.test(file);
+  const isSrc = isProductionSourceFile(file, buckets.sourceRoots);
   const isTest = TEST_CODE_RE.test(file);
   if (isSrc || isTest) {
     const sab = scanSourceSabotage(file, content, {

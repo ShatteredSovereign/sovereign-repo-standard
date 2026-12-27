@@ -10,6 +10,8 @@ import { hintForUnsupportedTargetPath } from "./crossHints.js";
 import { formatReport, writeSarifFileAtomic } from "./format.js";
 import { writeRatchetBaseline } from "./ratchet.js";
 import { parseCliArgs } from "./cliFlags.js";
+import { parseRootFlag } from "./sourceRoots.js";
+import type { AuditOptions } from "./types.js";
 
 export { handleWhatsNewCommand as handleWhatsNewCli } from "./whatsNewCli.js";
 
@@ -21,6 +23,7 @@ export interface SubcommandIo {
 
 interface ParsedPrGateArgs {
   readonly flags: Set<string>;
+  readonly values: Map<string, string>;
   readonly targetDir: string;
   readonly baseRef?: string;
   readonly sarifPath?: string;
@@ -28,9 +31,10 @@ interface ParsedPrGateArgs {
   readonly help?: boolean;
 }
 
-const PR_GATE_VALUE_FLAGS = new Set(["--base", "--sarif"]);
+const PR_GATE_VALUE_FLAGS = new Set(["--base", "--sarif", "--roots", "--extension-roots", "--tsconfig", "--input"]);
 const PR_GATE_FLAGS = new Set([
-  "--strict", "--json", "--sarif", "--base", "--offline", "--staged", "--no-guardrails", "--help", "-h",
+  "--strict", "--json", "--sarif", "--base", "--offline", "--staged", "--no-guardrails",
+  "--roots", "--extension-roots", "--tsconfig", "--input", "--per-file-ts-errors", "--help", "-h",
 ]);
 
 /** Handle `sovereign-repo-standard pr-gate [dir] [--strict] [--json] [--sarif <path>] [--base <ref>] [--offline]`. */
@@ -46,7 +50,7 @@ export async function handlePrGateCommand(
   }
   if (parsed.help === true) {
     io.stdout(
-      "Usage: sovereign-repo-standard pr-gate [dir] [--strict] [--json] [--sarif <path>] [--base <ref>] [--offline] [--staged] [--no-guardrails]\n",
+      "Usage: sovereign-repo-standard pr-gate [dir] [--strict] [--json] [--sarif <path>] [--base <ref>] [--offline] [--staged] [--no-guardrails] [--roots <dirs>] [--extension-roots <dirs>] [--tsconfig <path>] [--input <paths>] [--per-file-ts-errors]\n",
     );
     return 0;
   }
@@ -92,6 +96,21 @@ function buildPrGateOptions(
       staged: parsed.flags.has("--staged"),
     },
     ...(parsed.baseRef !== undefined ? { baseRef: parsed.baseRef } : {}),
+    ...scanScopeFromCli(parsed.values, parsed.flags),
+  };
+}
+
+function scanScopeFromCli(values: Map<string, string>, flags: Set<string>): AuditOptions {
+  const roots = values.get("--roots");
+  const extensionRoots = values.get("--extension-roots");
+  const tsconfig = values.get("--tsconfig");
+  const input = values.get("--input");
+  return {
+    ...(roots !== undefined ? { roots: parseRootFlag(roots) } : {}),
+    ...(extensionRoots !== undefined ? { extensionRoots: parseRootFlag(extensionRoots) } : {}),
+    ...(tsconfig !== undefined ? { tsconfig } : {}),
+    ...(input !== undefined ? { inputs: parseRootFlag(input) } : {}),
+    ...(flags.has("--per-file-ts-errors") ? { tsErrorMode: "per-file" as const } : {}),
   };
 }
 
@@ -102,19 +121,20 @@ function parsePrGateArgs(args: readonly string[]): ParsedPrGateArgs {
     valueFlags: PR_GATE_VALUE_FLAGS,
     maxPositionals: 1,
   });
-  if (parsed.error !== undefined) return { flags: parsed.flags, targetDir: ".", error: parsed.error };
-  if (parsed.help) return { flags: parsed.flags, targetDir: ".", help: true };
+  if (parsed.error !== undefined) return { flags: parsed.flags, values: parsed.values, targetDir: ".", error: parsed.error };
+  if (parsed.help) return { flags: parsed.flags, values: parsed.values, targetDir: ".", help: true };
   const baseRef = parsed.values.get("--base");
   const sarifPath = parsed.values.get("--sarif");
   return {
     flags: parsed.flags,
+    values: parsed.values,
     targetDir: parsed.positionals[0] ?? ".",
     ...(baseRef !== undefined ? { baseRef } : {}),
     ...(sarifPath !== undefined ? { sarifPath } : {}),
   };
 }
 
-const RATCHET_USAGE = "Usage: sovereign-repo-standard ratchet init [dir] [--force] [--dry-run] [--json]\n";
+const RATCHET_USAGE = "Usage: sovereign-repo-standard ratchet init [dir] [--force] [--dry-run] [--json] [--per-file] [--roots <dirs>] [--extension-roots <dirs>] [--tsconfig <path>]\n";
 
 /** Handle `sovereign-repo-standard ratchet init [dir] [--force] [--dry-run] [--json]`. */
 export async function handleRatchetCommand(
@@ -131,7 +151,7 @@ export async function handleRatchetCommand(
 function parseRatchetArgs(
   args: readonly string[],
   io: SubcommandIo,
-): { readonly targetDir: string; readonly force: boolean; readonly dryRun: boolean; readonly json: boolean } | number {
+): RatchetInitParsed | number {
   const [sub, ...rest] = args;
   if (sub === "--help" || sub === "-h") return emitRatchetHelp(rest, io);
   if (sub !== "init") {
@@ -139,6 +159,15 @@ function parseRatchetArgs(
     return 2;
   }
   return parseRatchetInitArgs(rest, io);
+}
+
+interface RatchetInitParsed {
+  readonly targetDir: string;
+  readonly force: boolean;
+  readonly dryRun: boolean;
+  readonly json: boolean;
+  readonly perFile: boolean;
+  readonly options: AuditOptions;
 }
 
 function emitRatchetHelp(rest: readonly string[], io: SubcommandIo): number {
@@ -153,11 +182,11 @@ function emitRatchetHelp(rest: readonly string[], io: SubcommandIo): number {
 function parseRatchetInitArgs(
   rest: readonly string[],
   io: SubcommandIo,
-): { readonly targetDir: string; readonly force: boolean; readonly dryRun: boolean; readonly json: boolean } | number {
+): RatchetInitParsed | number {
   const parsed = parseCliArgs(rest, {
     command: "ratchet",
-    allowedFlags: new Set(["--force", "--dry-run", "--json", "--help", "-h"]),
-    valueFlags: new Set(),
+    allowedFlags: new Set(["--force", "--dry-run", "--json", "--per-file", "--roots", "--extension-roots", "--tsconfig", "--help", "-h"]),
+    valueFlags: new Set(["--roots", "--extension-roots", "--tsconfig"]),
     maxPositionals: 1,
   });
   if (parsed.error !== undefined) {
@@ -173,20 +202,32 @@ function parseRatchetInitArgs(
     force: parsed.flags.has("--force"),
     dryRun: parsed.flags.has("--dry-run"),
     json: parsed.flags.has("--json"),
+    perFile: parsed.flags.has("--per-file"),
+    options: scanScopeFromCli(parsed.values, parsed.flags),
   };
 }
 
 async function writeRatchetFromAudit(
-  parsed: { readonly targetDir: string; readonly force: boolean; readonly dryRun: boolean; readonly json: boolean },
+  parsed: RatchetInitParsed,
   io: SubcommandIo,
   version: string,
 ): Promise<number> {
-  const report = await auditRepo(parsed.targetDir, { toolVersion: version });
+  const report = await auditRepo(parsed.targetDir, {
+    toolVersion: version,
+    ...parsed.options,
+    measureTsErrors: true,
+  });
   if (report.metrics === undefined) {
     io.stderr("Could not compute repository metrics for ratchet baseline.\n");
     return 2;
   }
-  const res = writeRatchetBaseline(parsed.targetDir, report.metrics, { force: parsed.force, dryRun: parsed.dryRun });
+  const tsErrorMode = parsed.perFile ? "per-file" : "aggregate";
+  const res = writeRatchetBaseline(parsed.targetDir, report.metrics, {
+    force: parsed.force,
+    dryRun: parsed.dryRun,
+    tsErrorMode,
+    ...(report.tsErrors !== undefined ? { tsErrors: { ...report.tsErrors, byFile: report.tsErrors.byFile } } : {}),
+  });
   return printRatchetResult(res, parsed.json, io);
 }
 

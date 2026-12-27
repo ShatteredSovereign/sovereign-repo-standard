@@ -12,6 +12,7 @@ import * as path from "node:path";
 import { tokenizeTs } from "../analyzer/tokenizer.js";
 import type { CommentSpan, Token } from "../analyzer/tokenizer.js";
 import { readRepoFileBounded } from "../fsSafe.js";
+import { isProductionSourceFile, rootsOrDefault } from "../sourceRoots.js";
 import type { CheckContext } from "../checks/docs.js";
 
 /** One tokenized source or test file. */
@@ -45,7 +46,6 @@ const CODE_RE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 const DTS_RE = /\.d\.[cm]?ts$/;
 const TEST_FILE_RE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const TEST_DIR_RE = /^(?:test|tests|__tests__)\//;
-const SRC_DIR_RE = /^src\//;
 
 /** Split a file basename into lowercase words across separators and camelCase. */
 export function basenameWords(file: string): string[] {
@@ -158,7 +158,8 @@ function assignRoles(
 export function buildRepoModel(ctx: CheckContext, extraCliFiles: readonly string[]): RepoModel {
   const code = ctx.files.filter((f) => CODE_RE.test(f) && !DTS_RE.test(f)).sort();
   const isTest = (f: string): boolean => TEST_FILE_RE.test(f) || TEST_DIR_RE.test(f);
-  const srcPaths = code.filter((f) => SRC_DIR_RE.test(f) && !isTest(f));
+  const roots = rootsOrDefault(ctx.sourceRoots);
+  const srcPaths = code.filter((f) => isProductionSourceFile(f, roots) && !isTest(f));
   const testPaths = code.filter((f) => isTest(f));
   const src = srcPaths.map((f) => loadUnit(ctx, f)).filter((u): u is SourceUnit => u !== null);
   const tests = testPaths.map((f) => loadUnit(ctx, f)).filter((u): u is SourceUnit => u !== null);

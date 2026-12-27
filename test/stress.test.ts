@@ -97,7 +97,8 @@ describe("stress tests (large repos, huge malformed files, concurrency)", () => 
     // re-scanned ~14k lines of source per audit; under v8 coverage that took 30-56 s on
     // CI runners and timed out at 60 s on Windows / Node 22. The fixture keeps the
     // concurrency and determinism checks (git listing, scans, guardrails) well clear of
-    // the timeout without raising it.
+    // the timeout. The 120 s budget matches the 1,200-file stress test so a slow
+    // Windows coverage run that finishes a few seconds past 60 s still passes.
     const fixture = makeBigRepo(300);
     execFileSync("git", ["init", "-q"], { cwd: fixture, stdio: "ignore" });
     const reports = await Promise.all(Array.from({ length: 16 }, () => auditRepo(fixture, { offline: true })));
@@ -106,5 +107,5 @@ describe("stress tests (large repos, huge malformed files, concurrency)", () => 
     for (const r of reports) {
       expect(JSON.stringify(r)).toBe(baseline);
     }
-  }, 60_000);
+  }, 120_000);
 });

@@ -95,8 +95,9 @@ function checkExplicitAny(files: readonly FileMetricSummary[]): CheckResult {
 }
 
 function checkStrictTypeScript(ctx: CheckContext): CheckResult {
+  const tsconfigPath = ctx.tsconfigPath ?? "tsconfig.json";
   const hasTsFiles = ctx.files.some((f) => f.endsWith(".ts") || f.endsWith(".tsx"));
-  const hasTsConfig = repoFileExists(ctx.rootDir, "tsconfig.json");
+  const hasTsConfig = repoFileExists(ctx.rootDir, tsconfigPath);
   if (!hasTsFiles && !hasTsConfig) {
     return {
       id: "hygiene.strict-typescript",
@@ -112,25 +113,25 @@ function checkStrictTypeScript(ctx: CheckContext): CheckResult {
       category: "hygiene",
       status: "fail",
       severity: "error",
-      path: "tsconfig.json",
-      message: "TypeScript files exist but tsconfig.json is missing.",
-      remediation: "Add tsconfig.json with compilerOptions.strict set to true.",
+      path: tsconfigPath,
+      message: `TypeScript files exist but ${tsconfigPath} is missing.`,
+      remediation: `Add ${tsconfigPath} with compilerOptions.strict set to true.`,
     };
   }
-  return inspectTsConfig(ctx);
+  return inspectTsConfig(ctx, tsconfigPath);
 }
 
-function inspectTsConfig(ctx: CheckContext): CheckResult {
-  const readRes = readRepoFileBounded(ctx.rootDir, "tsconfig.json", ctx.maxFileBytes);
+function inspectTsConfig(ctx: CheckContext, tsconfigPath: string): CheckResult {
+  const readRes = readRepoFileBounded(ctx.rootDir, tsconfigPath, ctx.maxFileBytes);
   if (!readRes.exists || readRes.content === null) {
     return {
       id: "hygiene.strict-typescript",
       category: "hygiene",
       status: "fail",
       severity: "error",
-      path: "tsconfig.json",
-      message: "Could not read tsconfig.json.",
-      remediation: "Ensure tsconfig.json is readable and sets compilerOptions.strict: true.",
+      path: tsconfigPath,
+      message: `Could not read ${tsconfigPath}.`,
+      remediation: `Ensure ${tsconfigPath} is readable and sets compilerOptions.strict: true.`,
     };
   }
   const hasStrict = /"strict"\s*:\s*true/.test(readRes.content);
@@ -140,9 +141,9 @@ function inspectTsConfig(ctx: CheckContext): CheckResult {
       category: "hygiene",
       status: "fail",
       severity: "error",
-      path: "tsconfig.json",
-      message: 'tsconfig.json does not enable "strict": true.',
-      remediation: 'Set "strict": true inside compilerOptions in tsconfig.json.',
+      path: tsconfigPath,
+      message: `${tsconfigPath} does not enable "strict": true.`,
+      remediation: `Set "strict": true inside compilerOptions in ${tsconfigPath}.`,
     };
   }
   return {
@@ -150,8 +151,8 @@ function inspectTsConfig(ctx: CheckContext): CheckResult {
     category: "hygiene",
     status: "pass",
     severity: "info",
-    path: "tsconfig.json",
-    message: 'tsconfig.json enables "strict": true.',
+    path: tsconfigPath,
+    message: `${tsconfigPath} enables "strict": true.`,
   };
 }
 

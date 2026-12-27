@@ -11,6 +11,7 @@ import { analyzeDesignFile } from "../analyzer/designScan.js";
 import type { ApiLeakageIssue, DesignFileSummary, PassthroughWrapper } from "../analyzer/designScan.js";
 import type { AnalyzedFile } from "../analyzer/tsMetrics.js";
 import { readRepoFileBounded } from "../fsSafe.js";
+import { rootsOrDefault } from "../sourceRoots.js";
 import type { CheckResult, DesignConfig, ThresholdPair } from "../types.js";
 import type { CheckContext } from "./docs.js";
 
@@ -27,7 +28,7 @@ export function runDesignChecks(
     return buildSkippedDesignChecks();
   }
   const summaries = analyzed.map((entry) =>
-    analyzeDesignFile(entry.summary.file, entry.tokens, entry.summary),
+    analyzeDesignFile(entry.summary.file, entry.tokens, entry.summary, rootsOrDefault(ctx.sourceRoots)),
   );
   return [
     checkShallowModules(summaries, config),

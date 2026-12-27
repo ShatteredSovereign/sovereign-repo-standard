@@ -58,7 +58,8 @@ function checkCliHygiene(ctx: CheckContext, pkg: ParsedPackageJson | null): Chec
 }
 
 function readCliSourceSample(ctx: CheckContext): string {
-  const srcFiles = ctx.files.filter((f) => /^src\/.*\.[jt]s$/.test(f)).slice(0, 40);
+  const roots = ctx.sourceRoots ?? ["src"];
+  const srcFiles = ctx.files.filter((f) => roots.some((root) => f === root || f.startsWith(`${root}/`)) && /\.[jt]s$/.test(f)).slice(0, 40);
   let combined = "";
   for (const file of srcFiles) {
     const read = readRepoFileBounded(ctx.rootDir, file, 64 * 1024);
