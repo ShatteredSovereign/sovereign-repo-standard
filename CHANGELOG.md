@@ -22,6 +22,7 @@ The format is based on Keep a Changelog, and this project adheres to Semantic Ve
 
 ### Bug fixes
 
+- Raised the `runs 16 concurrent audits deterministically` stress-test timeout from 60 s to 120 s so Windows coverage runs that finish a few seconds past 60 s still pass. The 1,200-file stress test already uses 120 s.
 - Fail closed with stderr and exit code `2` on unknown flags, missing option values, extra positionals, and trailing arguments after `--help` / `--version` across every CLI command.
 - Refuse What's New state and changelog paths that are symbolic links, contain NUL bytes or encoded traversal, or point into vault, `.env`, or other secret/sensitive locations, while allowing ancestor OS symlinks such as macOS `/var` -> `/private/var`.
 - Fixed the What's New default-state-path unit test so `XDG_CONFIG_HOME` and home-dir assertions use `path.join` and pass on Windows, macOS, and Linux.
