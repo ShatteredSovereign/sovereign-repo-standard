@@ -19,9 +19,9 @@ Recorded from a real run of the built CLI. See [docs/BENCHMARK.md](docs/BENCHMAR
 - [sovereign-ooxml-text-extract](https://github.com/ShatteredSovereign/sovereign-ooxml-text-extract) v0.4.0: dependency-free text extraction from .docx, .xlsx, and .pptx files, with zip-bomb protection
 - [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails) v0.5.0: secret scanner, unused export finder, npm audit summary, and code-smell ratchet, with SARIF output
 - [sovereign-pdf-extract](https://github.com/ShatteredSovereign/sovereign-pdf-extract) v0.2.0: PDF text extractor with optional offline OCR and page citations, built on one runtime dependency (`pdfjs-dist`)
-- [sovereign-file-intake](https://github.com/ShatteredSovereign/sovereign-file-intake) v0.2.0: dependency-free file intake router with magic-byte sniffing, safe text decoding, and mismatch and polyglot detection
+- [sovereign-file-intake](https://github.com/ShatteredSovereign/sovereign-file-intake) v0.3.0: dependency-free file intake router with magic-byte sniffing, safe text decoding, and mismatch and polyglot detection
 - [sovereign-legacy-office-extract](https://github.com/ShatteredSovereign/sovereign-legacy-office-extract) v0.2.0: dependency-free text extractor for legacy Office (.doc, .xls, .ppt), RTF, and OpenDocument files
-- [sovereign-model-router](https://github.com/ShatteredSovereign/sovereign-model-router) v0.2.0: zero-dependency LLM model router with deterministic complexity scoring and local-only privacy enforcement
+- [sovereign-model-router](https://github.com/ShatteredSovereign/sovereign-model-router) v0.3.0: zero-dependency LLM model router with deterministic complexity scoring and local-only privacy enforcement
 - [sovereign-rag](https://github.com/ShatteredSovereign/sovereign-rag) v0.2.0: local RAG without embeddings or a vector database, with a cited knowledge graph and BM25 keyword search
 - [sovereign-pdf-to-xlsx](https://github.com/ShatteredSovereign/sovereign-pdf-to-xlsx) v0.2.0: zero-dependency financial table harness that sanitizes, verifies math, and writes .xlsx files
 - [sovereign-tax-export](https://github.com/ShatteredSovereign/sovereign-tax-export) v0.2.0: zero-dependency US tax-prep export adapters (.txf, UltraTax, CCH, Lacerte, Drake, Form 8949)
